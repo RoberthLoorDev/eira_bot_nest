@@ -10,10 +10,17 @@ import { RecordsModule } from './records/records.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { UsersModule } from './users/users.module';
 
+const runtimeEnv = process.env.NODE_ENV ?? 'development';
+const envFilePath =
+  runtimeEnv === 'production'
+    ? ['.env.production', '.env']
+    : ['.env.development', '.env'];
+
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath,
     }),
     PrismaModule,
     TelegramModule,

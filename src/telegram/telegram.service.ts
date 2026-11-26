@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { Telegraf } from 'telegraf';
 import { AiService } from '../ai/ai.service';
 import { ExtractedRecordPayload } from '../ai/ai.types';
@@ -40,14 +45,19 @@ import {
   getAuthenticatedUser,
   InlineKeyboardReplyExtra,
   SHORT_GREETINGS,
+  TelegramUpdate,
 } from './telegram.types';
 
 const MAX_VOICE_DURATION_SECONDS = 30;
+const MAX_PROCESSED_UPDATES = 500;
+const WEBHOOK_PATH = '/telegram/webhook';
 
 @Injectable()
-export class TelegramService implements OnModuleInit {
+export class TelegramService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramService.name);
   private readonly bot: Telegraf<BotContext>;
+  private readonly processedUpdateIds = new Set<number>();
+  private pollingActive = false;
 
   constructor(
     private readonly middleware: TelegramMiddleware,
@@ -63,13 +73,70 @@ export class TelegramService implements OnModuleInit {
     this.bot = new Telegraf<BotContext>(token);
   }
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     this.bot.use((ctx, next) => this.middleware.handle(ctx, next));
     this.registerCommands();
     this.registerActions();
     this.registerMessageHandlers();
+
+    const webhookDomain = process.env.WEBHOOK_DOMAIN?.trim().replace(
+      /\/+$/,
+      '',
+    );
+    if (webhookDomain) {
+      const webhookUrl = `${webhookDomain}${WEBHOOK_PATH}`;
+      const secretToken = process.env.WEBHOOK_SECRET?.trim();
+      await this.bot.telegram.setWebhook(
+        webhookUrl,
+        secretToken ? { secret_token: secretToken } : undefined,
+      );
+      this.logger.log(
+        `✅ Bot de Telegram iniciado en modo webhook (${webhookUrl})`,
+      );
+      return;
+    }
+
+    this.pollingActive = true;
     void this.bot.launch();
-    this.logger.log('✅ Bot de Telegram iniciado');
+    this.logger.log('✅ Bot de Telegram iniciado en modo polling');
+  }
+
+  onModuleDestroy(): void {
+    if (!this.pollingActive) {
+      return;
+    }
+    try {
+      this.bot.stop('SIGTERM');
+    } catch {
+      // Ignore if bot was not running during shutdown.
+    }
+  }
+
+  async handleWebhookUpdate(update: TelegramUpdate): Promise<void> {
+    if (typeof update?.update_id === 'number') {
+      if (this.processedUpdateIds.has(update.update_id)) {
+        return;
+      }
+      this.rememberUpdateId(update.update_id);
+    }
+
+    try {
+      await this.bot.handleUpdate(update);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Unknown webhook update error';
+      this.logger.error(`Failed to handle webhook update: ${message}`);
+    }
+  }
+
+  private rememberUpdateId(updateId: number): void {
+    if (this.processedUpdateIds.size >= MAX_PROCESSED_UPDATES) {
+      const first = this.processedUpdateIds.values().next();
+      if (!first.done) {
+        this.processedUpdateIds.delete(first.value);
+      }
+    }
+    this.processedUpdateIds.add(updateId);
   }
 
   private registerCommands(): void {

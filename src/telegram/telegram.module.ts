@@ -6,6 +6,7 @@ import { RecordsModule } from '../records/records.module';
 import { UsersModule } from '../users/users.module';
 import { TelegramMiddleware } from './telegram.middleware';
 import { TelegramService } from './telegram.service';
+import { TelegramWebhookController } from './telegram.webhook.controller';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { TelegramService } from './telegram.service';
     RecordsModule,
     AiModule,
   ],
+  controllers: [TelegramWebhookController],
   providers: [TelegramService, TelegramMiddleware],
 })
 export class TelegramModule {}

@@ -1,4 +1,8 @@
-import { Context } from 'telegraf';
+import { Context, Telegraf } from 'telegraf';
+
+export type TelegramUpdate = Parameters<
+  Telegraf<BotContext>['handleUpdate']
+>[0];
 
 export interface AuthenticatedUser {
   id: string;
