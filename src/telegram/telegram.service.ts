@@ -79,6 +79,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     this.registerActions();
     this.registerMessageHandlers();
 
+    const envName = process.env.NODE_ENV ?? 'development';
     const webhookDomain = process.env.WEBHOOK_DOMAIN?.trim().replace(
       /\/+$/,
       '',
@@ -91,14 +92,14 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         secretToken ? { secret_token: secretToken } : undefined,
       );
       this.logger.log(
-        `✅ Bot de Telegram iniciado en modo webhook (${webhookUrl})`,
+        `✅ Bot de Telegram iniciado [${envName}] en modo webhook (${webhookUrl})`,
       );
       return;
     }
 
     this.pollingActive = true;
     void this.bot.launch();
-    this.logger.log('✅ Bot de Telegram iniciado en modo polling');
+    this.logger.log(`✅ Bot de Telegram iniciado [${envName}] en modo polling`);
   }
 
   onModuleDestroy(): void {
