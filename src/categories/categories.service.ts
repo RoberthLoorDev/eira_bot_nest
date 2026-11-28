@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { capitalizeFirstLetter } from '../common/text.util';
 import { CategoriesRepository } from './categories.repository';
 import {
   CategoryItem,
@@ -57,7 +58,7 @@ export class CategoriesService {
   async createForUser(
     input: CreateCategoryInput,
   ): Promise<CreateCategoryResult> {
-    const trimmedName = input.name.trim();
+    const trimmedName = capitalizeFirstLetter(input.name);
 
     if (trimmedName.length === 0) {
       return { ok: false, reason: 'invalid_name' };
@@ -112,7 +113,7 @@ export class CategoriesService {
     const updateData: { name?: string; type?: CategoryTypeValue } = {};
 
     if (input.name !== undefined) {
-      const trimmedName = input.name.trim();
+      const trimmedName = capitalizeFirstLetter(input.name);
       if (trimmedName.length === 0) {
         return { ok: false, reason: 'invalid_name' };
       }

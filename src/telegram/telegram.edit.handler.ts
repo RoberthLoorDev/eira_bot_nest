@@ -18,6 +18,10 @@ import {
   updateLocalDateKeepingTime,
   updateLocalTimeKeepingDate,
 } from '../common/datetime.util';
+import {
+  capitalizeFirstLetter,
+  matchCategoryByName,
+} from '../common/text.util';
 import { ConversationService } from '../conversation/conversation.service';
 import {
   CategoryEditPatch,
@@ -41,6 +45,7 @@ import {
   formatRecordBeforeAfterCard,
   formatRecordDetailCard,
 } from './telegram.edit';
+import { looksLikeCommandSentence } from './telegram.format';
 import {
   buildCancelKeyboard,
   buildMainMenuKeyboard,
@@ -145,7 +150,7 @@ export class TelegramEditHandler {
           await safeEditOrReply(
             ctx,
             buildMainMenuText(user.name),
-            buildMainMenuKeyboard(),
+            await this.getMainMenuKeyboard(user.id),
           );
           return;
         }
@@ -222,7 +227,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -267,7 +272,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -284,7 +289,7 @@ export class TelegramEditHandler {
           deleted
             ? '🗑️ Movimiento eliminado correctamente.\n\n¿Qué deseas hacer ahora?'
             : 'No encontré ese movimiento.',
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -306,7 +311,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           'No pude aplicar los cambios al movimiento. Intenta de nuevo.',
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -315,7 +320,7 @@ export class TelegramEditHandler {
       await safeEditOrReply(
         ctx,
         `✅ Movimiento actualizado:\n• $${updated.record.amountFormatted} · ${updated.record.description} (${updated.record.categoryName})\n\n¿Qué deseas hacer ahora?`,
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
     });
 
@@ -370,7 +375,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -422,7 +427,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -463,7 +468,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -495,7 +500,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           'No pude actualizar la categoría. Verifica los datos e intenta de nuevo.',
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -505,7 +510,7 @@ export class TelegramEditHandler {
       await safeEditOrReply(
         ctx,
         `✅ Categoría actualizada: "${updated.category.name}" (${updated.category.type})\n\n¿Qué deseas hacer ahora?`,
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
     });
   }
@@ -618,14 +623,11 @@ export class TelegramEditHandler {
     categories: CategoryItem[],
   ): Promise<void> {
     const patch: CategoryEditPatch = {};
-    if (payload.newName) patch.name = payload.newName.trim();
+    if (payload.newName) patch.name = capitalizeFirstLetter(payload.newName);
     if (payload.type) patch.type = payload.type;
 
     if (payload.categoryName) {
-      const normalized = payload.categoryName.trim().toLowerCase();
-      const matched = categories.find(
-        (cat) => cat.name.toLowerCase() === normalized,
-      );
+      const matched = matchCategoryByName(categories, payload.categoryName);
 
       if (!matched) {
         await this.conversationService.setState({
@@ -726,7 +728,10 @@ export class TelegramEditHandler {
       );
       if (!record) {
         await this.conversationService.clearState(user.id);
-        await ctx.reply('No encontré ese movimiento.', buildMainMenuKeyboard());
+        await ctx.reply(
+          'No encontré ese movimiento.',
+          await this.getMainMenuKeyboard(user.id),
+        );
         return true;
       }
 
@@ -780,13 +785,21 @@ export class TelegramEditHandler {
     }
 
     if (action === 'editing_category_name' && data.editingCategoryId) {
+      if (looksLikeCommandSentence(rawText)) {
+        await this.conversationService.clearState(user.id);
+        return false;
+      }
+
       const category = await this.categoriesService.findActiveById(
         user.id,
         data.editingCategoryId,
       );
       if (!category) {
         await this.conversationService.clearState(user.id);
-        await ctx.reply('Categoría no encontrada.', buildMainMenuKeyboard());
+        await ctx.reply(
+          'Categoría no encontrada.',
+          await this.getMainMenuKeyboard(user.id),
+        );
         return true;
       }
 
@@ -814,13 +827,8 @@ export class TelegramEditHandler {
 
     if (action === 'selecting_category_to_edit') {
       const categories = await this.categoriesService.listActiveByUser(user.id);
-      const cleaned = rawText
-        .trim()
-        .replace(/[.!?]+$/g, '')
-        .toLowerCase();
-      const matched = categories.find(
-        (cat) => cat.name.toLowerCase() === cleaned,
-      );
+      const cleaned = rawText.trim().replace(/[.!?]+$/g, '');
+      const matched = matchCategoryByName(categories, cleaned);
       if (!matched) {
         await ctx.reply(
           'No encontré esa categoría. Toca una de la lista:',
@@ -864,7 +872,10 @@ export class TelegramEditHandler {
     const record = await this.recordsService.findActiveById(user.id, recordId);
     if (!record) {
       await this.conversationService.clearState(user.id);
-      await ctx.reply('Movimiento no encontrado.', buildMainMenuKeyboard());
+      await ctx.reply(
+        'Movimiento no encontrado.',
+        await this.getMainMenuKeyboard(user.id),
+      );
       return;
     }
 
@@ -993,9 +1004,8 @@ export class TelegramEditHandler {
       .trim()
       .replace(/[.!?]+$/g, '')
       .replace(/^(?:en\s+)?(?:la\s+)?(?:categor[ií]a\s+)?/i, '')
-      .trim()
-      .toLowerCase();
-    const matched = categories.find((c) => c.name.toLowerCase() === cleaned);
+      .trim();
+    const matched = matchCategoryByName(categories, cleaned);
     if (!matched) {
       await ctx.reply(
         'No encontré esa categoría. Elige una con los botones:',
@@ -1068,13 +1078,10 @@ export class TelegramEditHandler {
       patch.amount = payload.newAmount;
     }
     if (payload.newDescription) {
-      patch.description = payload.newDescription;
+      patch.description = capitalizeFirstLetter(payload.newDescription);
     }
     if (payload.newCategoryName) {
-      const normalized = payload.newCategoryName.trim().toLowerCase();
-      const matched = categories.find(
-        (cat) => cat.name.toLowerCase() === normalized,
-      );
+      const matched = matchCategoryByName(categories, payload.newCategoryName);
       if (matched) {
         patch.categoryId = matched.id;
         patch.categoryName = matched.name;
@@ -1257,5 +1264,12 @@ export class TelegramEditHandler {
       return;
     }
     await ctx.reply(text, keyboard);
+  }
+
+  private async getMainMenuKeyboard(
+    userId: string,
+  ): Promise<InlineKeyboardReplyExtra> {
+    const categories = await this.categoriesService.listActiveByUser(userId);
+    return buildMainMenuKeyboard(categories, 0);
   }
 }

@@ -55,25 +55,55 @@ function htmlKeyboard(rows: InlineButtonItem[][]): InlineKeyboardReplyExtra {
 }
 
 export function buildMainMenuText(userName: string): string {
-  return `¡Hola, <b>${escapeHtml(userName)}</b>! 👋\n\n¿Qué deseas hacer hoy?`;
+  return `¡Hola, <b>${escapeHtml(userName)}</b>! 👋\n\nElige una categoría para ver tus movimientos o agregar un registro, o escríbeme/envíame una nota de voz:`;
 }
 
-export function buildMainMenuKeyboard(): InlineKeyboardReplyExtra {
-  return htmlKeyboard([
-    [
-      callbackButton('💸 Gastos', `${CALLBACK_DATA.NAV_TYPE_PREFIX}gasto:0`),
-      callbackButton(
-        '💰 Ingresos',
-        `${CALLBACK_DATA.NAV_TYPE_PREFIX}ingreso:0`,
-      ),
-      callbackButton('🐷 Ahorros', `${CALLBACK_DATA.NAV_TYPE_PREFIX}ahorro:0`),
-    ],
-    [
-      callbackButton('✏️ Editar movimiento', 'ed:pg:all:0'),
-      callbackButton('➕ Nueva categoría', CALLBACK_DATA.CAT_NEW),
-    ],
-    [callbackButton('📂 Mis categorías', CALLBACK_DATA.CAT_LIST)],
+export function buildMainMenuKeyboard(
+  categories: CategoryItem[] = [],
+  offset = 0,
+): InlineKeyboardReplyExtra {
+  const safeOffset = Math.max(0, offset);
+  const pageItems = categories.slice(
+    safeOffset,
+    safeOffset + CATEGORIES_PAGE_SIZE,
+  );
+  const rows: InlineButtonItem[][] = [];
+
+  for (let i = 0; i < pageItems.length; i += 2) {
+    const pair = pageItems.slice(i, i + 2).map((cat) => {
+      const icon = cat.emoji ? `${cat.emoji} ` : `${TYPE_ICONS[cat.type]} `;
+      const label = truncateLabel(`${icon}${cat.name}`, 24);
+      return callbackButton(
+        label,
+        `${CALLBACK_DATA.NAV_CAT_PREFIX}${cat.id}:0`,
+      );
+    });
+    rows.push(pair);
+  }
+
+  const navRow: InlineButtonItem[] = [];
+  if (safeOffset > 0) {
+    const prev = Math.max(0, safeOffset - CATEGORIES_PAGE_SIZE);
+    navRow.push(
+      callbackButton('⬅️ Ant', `${CALLBACK_DATA.MENU_PAGE_PREFIX}${prev}`),
+    );
+  }
+  if (safeOffset + pageItems.length < categories.length) {
+    const next = safeOffset + CATEGORIES_PAGE_SIZE;
+    navRow.push(
+      callbackButton('Sig ➡️', `${CALLBACK_DATA.MENU_PAGE_PREFIX}${next}`),
+    );
+  }
+  if (navRow.length > 0) {
+    rows.push(navRow);
+  }
+
+  rows.push([
+    callbackButton('➕ Nueva categoría', CALLBACK_DATA.CAT_NEW),
+    callbackButton('✏️ Editar movimiento', 'ed:pg:all:0'),
   ]);
+
+  return htmlKeyboard(rows);
 }
 
 export function formatTypeHubText(
@@ -240,10 +270,7 @@ export function buildCategoryViewKeyboard(
   ]);
   rows.push([
     callbackButton('✏️ Editar categoría', `ed:c:${category.id}`),
-    callbackButton(
-      `⬅️ ${TYPE_LABELS[category.type]}`,
-      `${CALLBACK_DATA.NAV_TYPE_PREFIX}${category.type}:0`,
-    ),
+    callbackButton('⬅️ Menú principal', CALLBACK_DATA.MENU_MAIN),
   ]);
 
   return htmlKeyboard(rows);

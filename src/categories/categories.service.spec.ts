@@ -147,7 +147,7 @@ describe('CategoriesService', () => {
 
       expect(repository.findActiveByNameInsensitive).toHaveBeenCalledWith(
         userId,
-        'comida',
+        'Comida',
       );
       expect(result).toEqual({ ok: false, reason: 'duplicate' });
       expect(repository.createCategory).not.toHaveBeenCalled();

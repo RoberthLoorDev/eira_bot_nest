@@ -5,6 +5,7 @@ import { ConversationService } from '../conversation/conversation.service';
 import { RecordsService } from '../records/records.service';
 import { TelegramEditHandler } from './telegram.edit.handler';
 import { TelegramMiddleware } from './telegram.middleware';
+import { extractUserName, looksLikeCommandSentence } from './telegram.format';
 import {
   buildCategoryViewKeyboard,
   buildMainMenuKeyboard,
@@ -86,7 +87,7 @@ describe('TelegramService', () => {
       isDefault: false,
     };
     const keyboards = [
-      buildMainMenuKeyboard().reply_markup,
+      buildMainMenuKeyboard([sampleCategory], 0).reply_markup,
       buildRecordConfirmKeyboard().reply_markup,
       buildTypeHubKeyboard('gasto', [sampleCategory], 0).reply_markup,
       buildCategoryViewKeyboard(sampleCategory, 0, 10, 25, 10).reply_markup,
@@ -121,5 +122,27 @@ describe('TelegramService', () => {
 
     expect(text).toContain('Gastos generales <i>(por defecto)</i>');
     expect(text).toContain('Sin categorías todavía');
+  });
+
+  it('should extract clean user name from intro phrases', () => {
+    expect(extractUserName('Quiero que me llames RoberthDev')).toBe(
+      'RoberthDev',
+    );
+    expect(extractUserName('Hola, quiero que me llames Robert.')).toBe(
+      'Robert',
+    );
+    expect(extractUserName('Me llamo Ana María!')).toBe('Ana María');
+    expect(extractUserName('Soy Carlos')).toBe('Carlos');
+    expect(extractUserName('Dayvis')).toBe('Dayvis');
+  });
+
+  it('should detect full command sentences vs short category names', () => {
+    expect(
+      looksLikeCommandSentence(
+        'edita la categoría de Gastos hormiga que ahora mismo es de tipo ingreso y la cambies a gasto',
+      ),
+    ).toBe(true);
+    expect(looksLikeCommandSentence('Gastos hormiga')).toBe(false);
+    expect(looksLikeCommandSentence('Ropa para Navidad')).toBe(false);
   });
 });

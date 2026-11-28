@@ -20,12 +20,16 @@ import {
   isIsoDateString,
   parseLocalDateToUtc,
 } from '../common/datetime.util';
+import {
+  capitalizeFirstLetter,
+  matchCategoryByName,
+} from '../common/text.util';
 import { ConversationService } from '../conversation/conversation.service';
 import { RecordDraftPendingData } from '../conversation/conversation.types';
 import { RecordsService } from '../records/records.service';
 import { TelegramEditHandler } from './telegram.edit.handler';
 import { TelegramMiddleware } from './telegram.middleware';
-import { escapeHtml } from './telegram.format';
+import { escapeHtml, looksLikeCommandSentence } from './telegram.format';
 import {
   buildCancelKeyboard,
   buildCategoriesListKeyboard,
@@ -163,7 +167,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       await this.conversationService.clearState(user.id);
       await ctx.reply(
         `Operación cancelada.\n\n${buildMainMenuText(user.name)}`,
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
     });
   }
@@ -194,7 +198,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         await this.safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -240,7 +244,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
           summary.recentRecords.length,
           summary.totalCount,
           pageSize,
-        ) ?? buildMainMenuKeyboard();
+        ) ?? (await this.getMainMenuKeyboard(user.id));
 
       await ctx.answerCbQuery();
       await this.safeEditOrReply(ctx, report, keyboard);
@@ -261,7 +265,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       await this.safeEditOrReply(
         ctx,
         buildMainMenuText(user.name),
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
     });
 
@@ -271,7 +275,10 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       await ctx.answerCbQuery('Esta opción ya expiró. Te muestro el menú.');
-      await ctx.reply(buildMainMenuText(user.name), buildMainMenuKeyboard());
+      await ctx.reply(
+        buildMainMenuText(user.name),
+        await this.getMainMenuKeyboard(user.id),
+      );
     });
   }
 
@@ -286,7 +293,21 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       await this.safeEditOrReply(
         ctx,
         buildMainMenuText(user.name),
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id, 0),
+      );
+    });
+
+    this.bot.action(/^menu:pg:(\d+)$/, async (ctx) => {
+      const user = await this.requireCallbackUser(ctx);
+      if (!user) {
+        return;
+      }
+      const offset = Number(ctx.match[1]);
+      await ctx.answerCbQuery();
+      await this.safeEditOrReply(
+        ctx,
+        buildMainMenuText(user.name),
+        await this.getMainMenuKeyboard(user.id, offset),
       );
     });
 
@@ -576,7 +597,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         await this.safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -606,7 +627,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         await this.safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -643,7 +664,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         await this.safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -689,7 +710,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         await this.safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -737,7 +758,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         await this.safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -761,7 +782,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         await this.safeEditOrReply(
           ctx,
           'No pude guardar ese movimiento. Revisa el monto o la descripción e intenta de nuevo.',
-          buildMainMenuKeyboard(),
+          await this.getMainMenuKeyboard(user.id),
         );
         return;
       }
@@ -770,7 +791,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       await this.safeEditOrReply(
         ctx,
         `✅ Guardado: $${saved.record.amount} · ${saved.record.description} (${draft.categoryName ?? 'Categoría'})\n\n¿Qué deseas hacer ahora?`,
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
     });
   }
@@ -823,7 +844,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
 
       await ctx.reply(
         'Por ahora solo proceso mensajes de texto, notas de voz o botones del menú 👇',
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
     });
   }
@@ -837,18 +858,25 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
 
     if (active.state && rawText.startsWith('/')) {
       await this.conversationService.clearState(user.id);
-      await ctx.reply(buildMainMenuText(user.name), buildMainMenuKeyboard());
+      await ctx.reply(
+        buildMainMenuText(user.name),
+        await this.getMainMenuKeyboard(user.id),
+      );
       return;
     }
 
     if (active.state?.pendingAction === 'awaiting_category_name') {
-      const categoryType = active.state.pendingData?.type;
-      if (!categoryType) {
-        await this.sendMainMenu(ctx);
+      if (looksLikeCommandSentence(rawText)) {
+        await this.conversationService.clearState(user.id);
+      } else {
+        const categoryType = active.state.pendingData?.type;
+        if (!categoryType) {
+          await this.sendMainMenu(ctx);
+          return;
+        }
+        await this.handleCategoryNameInput(ctx, user, rawText, categoryType);
         return;
       }
-      await this.handleCategoryNameInput(ctx, user, rawText, categoryType);
-      return;
     }
 
     if (active.state?.pendingAction === 'awaiting_category_type') {
@@ -925,7 +953,10 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     }
 
     if (this.isShortGreeting(rawText)) {
-      await ctx.reply(buildMainMenuText(user.name), buildMainMenuKeyboard());
+      await ctx.reply(
+        buildMainMenuText(user.name),
+        await this.getMainMenuKeyboard(user.id),
+      );
       return;
     }
 
@@ -1010,7 +1041,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     if (!extraction.ok) {
       await ctx.reply(
         'Tuve un problema temporal con la IA para leer ese mensaje. Intenta de nuevo en unos segundos o usa el menú 👇',
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
       return;
     }
@@ -1018,7 +1049,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     if (extraction.data.intent === 'unknown' && !forcedType) {
       await ctx.reply(
         `¡Hola, ${user.name}! Cuéntame un gasto, ingreso, ahorro o pregúntame por tus movimientos (ej: "gastos de esta semana"), o usa el menú 👇`,
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
       return;
     }
@@ -1091,7 +1122,9 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     const draft: RecordDraftPendingData = {
       type: forcedType ?? extraction.data.type ?? undefined,
       amount: extraction.data.amount ?? undefined,
-      description: extraction.data.description ?? rawText.slice(0, 120),
+      description: capitalizeFirstLetter(
+        extraction.data.description ?? rawText.slice(0, 120),
+      ),
       categoryId: forcedCategory?.id,
       categoryName: forcedCategory?.name,
       suggestedCategoryName: forcedCategory
@@ -1201,7 +1234,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         .join('\n');
       await ctx.reply(
         `No encontré la categoría "${filter.notFoundName}".\n\nTus categorías activas son:\n${available}`,
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
       return;
     }
@@ -1259,7 +1292,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         summary.recentRecords.length,
         summary.totalCount,
         pageSize,
-      ) ?? buildMainMenuKeyboard();
+      ) ?? (await this.getMainMenuKeyboard(user.id));
 
     await ctx.reply(report, keyboard);
   }
@@ -1283,7 +1316,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         .join('\n');
       await ctx.reply(
         `No encontré la categoría "${filter.notFoundName}".\n\nTus categorías activas son:\n${available}`,
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
       );
       return;
     }
@@ -1351,7 +1384,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       categoryName: filter.category?.name,
     });
 
-    await ctx.reply(report, buildMainMenuKeyboard());
+    await ctx.reply(report, await this.getMainMenuKeyboard(user.id));
   }
 
   private resolveQueryCategoryFilter(
@@ -1363,19 +1396,15 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return {};
     }
 
-    const normalized = categoryName.trim().toLowerCase();
-    const matched = categories.find(
-      (cat) =>
-        cat.name.toLowerCase() === normalized && (!type || cat.type === type),
-    );
-
+    const typedCategories = type
+      ? categories.filter((cat) => cat.type === type)
+      : categories;
+    const matched = matchCategoryByName(typedCategories, categoryName);
     if (matched) {
       return { category: matched };
     }
 
-    const fallbackAnyType = categories.find(
-      (cat) => cat.name.toLowerCase() === normalized,
-    );
+    const fallbackAnyType = matchCategoryByName(categories, categoryName);
     if (fallbackAnyType) {
       return { category: fallbackAnyType };
     }
@@ -1480,9 +1509,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       user.id,
       type,
     );
-    const matched = typeCategories.find(
-      (cat) => cat.name.toLowerCase() === cleanedName.toLowerCase(),
-    );
+    const matched = matchCategoryByName(typeCategories, cleanedName);
 
     if (matched) {
       await this.advanceRecordDraft(
@@ -1620,7 +1647,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       await this.sendOrEdit(
         ctx,
         'No pude guardar ese movimiento. Revisa el monto o la descripción e intenta de nuevo.',
-        buildMainMenuKeyboard(),
+        await this.getMainMenuKeyboard(user.id),
         editMessage,
       );
       return;
@@ -1637,7 +1664,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     await this.sendOrEdit(
       ctx,
       `${summary}\n\n¿Qué deseas hacer ahora?`,
-      buildMainMenuKeyboard(),
+      await this.getMainMenuKeyboard(user.id),
       editMessage,
     );
   }
@@ -1664,11 +1691,9 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       };
     }
 
-    const suggested = draft.suggestedCategoryName?.trim().toLowerCase();
+    const suggested = draft.suggestedCategoryName?.trim();
     if (suggested) {
-      const matched = typeCategories.find(
-        (cat) => cat.name.toLowerCase() === suggested,
-      );
+      const matched = matchCategoryByName(typeCategories, suggested);
       if (matched) {
         return {
           categoryId: matched.id,
@@ -1729,7 +1754,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     await this.conversationService.clearState(user.id);
     await ctx.reply(
       `✅ Categoría "${result.category.name}" (${result.category.type}) creada correctamente.\n\n¿Qué deseas hacer ahora?`,
-      buildMainMenuKeyboard(),
+      await this.getMainMenuKeyboard(user.id),
     );
   }
 
@@ -1739,7 +1764,18 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     await this.conversationService.clearState(user.id);
-    await ctx.reply(buildMainMenuText(user.name), buildMainMenuKeyboard());
+    await ctx.reply(
+      buildMainMenuText(user.name),
+      await this.getMainMenuKeyboard(user.id, 0),
+    );
+  }
+
+  private async getMainMenuKeyboard(
+    userId: string,
+    offset = 0,
+  ): Promise<InlineKeyboardReplyExtra> {
+    const categories = await this.categoriesService.listActiveByUser(userId);
+    return buildMainMenuKeyboard(categories, offset);
   }
 
   private async requireCallbackUser(

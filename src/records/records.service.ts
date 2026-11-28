@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { capitalizeFirstLetter } from '../common/text.util';
 import { RecordsRepository } from './records.repository';
 import {
   CategoryDiffItem,
@@ -32,7 +33,7 @@ export class RecordsService {
       return { ok: false, reason: 'invalid_amount' };
     }
 
-    const trimmedDescription = input.description.trim();
+    const trimmedDescription = capitalizeFirstLetter(input.description);
     if (!trimmedDescription) {
       return { ok: false, reason: 'invalid_description' };
     }
@@ -134,7 +135,7 @@ export class RecordsService {
     }
 
     if (input.description !== undefined) {
-      const trimmed = input.description.trim();
+      const trimmed = capitalizeFirstLetter(input.description);
       if (!trimmed) {
         return { ok: false, reason: 'invalid_description' };
       }

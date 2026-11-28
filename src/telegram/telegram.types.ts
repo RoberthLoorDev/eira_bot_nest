@@ -60,6 +60,7 @@ export interface InlineKeyboardReplyExtra {
 
 export const CALLBACK_DATA = {
   MENU_MAIN: 'menu:main',
+  MENU_PAGE_PREFIX: 'menu:pg:',
   NAV_TYPE_PREFIX: 'nav:type:',
   NAV_ALL_PREFIX: 'nav:all:',
   NAV_CAT_PREFIX: 'nav:cat:',

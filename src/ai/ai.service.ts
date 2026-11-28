@@ -119,7 +119,7 @@ export class AiService {
       '- type: set "gasto" whenever user mentions gastos/gasté/compras, "ingreso" for ingresos/gané/sueldo, "ahorro" for ahorros/ahorré. For edit_category, put the NEW desired type here if mentioned. Use null otherwise.',
       '- amount: for create_record, positive decimal number in dollars (e.g. "25 centavos" -> 0.25, "50 ctvs" -> 0.5, "1,25" -> 1.25), otherwise null. Ignore street or date numbers.',
       '- description: for create_record, short clean summary, otherwise null.',
-      '- categoryName: for create_record/query_records/compare_records/create_category/edit_category, the target category name (existing or requested). Otherwise null.',
+      '- categoryName: for create_record/query_records/compare_records/create_category/edit_category, the target category name (existing or requested). If it clearly matches one of the user existing categories (ignoring minor plural/accent differences like "Gastos hormigas" -> "Gastos hormiga"), return the exact existing category name. Otherwise null.',
       '- occurredAtDate: for create_record, "YYYY-MM-DD" in user local date only if user mentions a date (e.g. "ayer", "28 de noviembre de 2026"), otherwise null.',
       '- occurredAtTime: for create_record, "HH:mm" in 24h user local time ONLY if user mentions a specific or relative time (e.g. "1:21 de la tarde" -> "13:21", "8 am" -> "08:00", "hace 2 horas" -> subtract 2h from User local now), otherwise null.',
       '- Date resolution rule: weekdays without year (e.g. "el jueves" when today is Friday) ALWAYS refer to the most recent PAST occurrence, NEVER the future. Weeks run Monday to Sunday.',
