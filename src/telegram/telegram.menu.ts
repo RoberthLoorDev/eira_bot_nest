@@ -55,11 +55,27 @@ function htmlKeyboard(rows: InlineButtonItem[][]): InlineKeyboardReplyExtra {
 }
 
 export function buildMainMenuText(userName: string): string {
-  return `¡Hola, <b>${escapeHtml(userName)}</b>! 👋\n\nElige una categoría para ver tus movimientos o agregar un registro, o escríbeme/envíame una nota de voz:`;
+  return `¡Hola, <b>${escapeHtml(userName)}</b>! 👋\n\n¿Qué deseas hacer hoy? <i>(También puedes escribirme o enviarme una nota de voz directo)</i>`;
 }
 
-export function buildMainMenuKeyboard(
-  categories: CategoryItem[] = [],
+export function buildMainMenuKeyboard(): InlineKeyboardReplyExtra {
+  return htmlKeyboard([
+    [
+      callbackButton(
+        '➕ Registrar movimiento',
+        `${CALLBACK_DATA.REC_PICK_PREFIX}0`,
+      ),
+      callbackButton('📊 Consultar', CALLBACK_DATA.QUERY_MENU),
+    ],
+    [
+      callbackButton('📂 Mis categorías', CALLBACK_DATA.CAT_LIST),
+      callbackButton('✏️ Editar movimiento', 'ed:pg:all:0'),
+    ],
+  ]);
+}
+
+export function buildRecordCategoryStartPickerKeyboard(
+  categories: CategoryItem[],
   offset = 0,
 ): InlineKeyboardReplyExtra {
   const safeOffset = Math.max(0, offset);
@@ -75,7 +91,7 @@ export function buildMainMenuKeyboard(
       const label = truncateLabel(`${icon}${cat.name}`, 24);
       return callbackButton(
         label,
-        `${CALLBACK_DATA.NAV_CAT_PREFIX}${cat.id}:0`,
+        `${CALLBACK_DATA.REC_NEW_CAT_PREFIX}${cat.id}`,
       );
     });
     rows.push(pair);
@@ -85,25 +101,54 @@ export function buildMainMenuKeyboard(
   if (safeOffset > 0) {
     const prev = Math.max(0, safeOffset - CATEGORIES_PAGE_SIZE);
     navRow.push(
-      callbackButton('⬅️ Ant', `${CALLBACK_DATA.MENU_PAGE_PREFIX}${prev}`),
+      callbackButton('⬅️ Ant', `${CALLBACK_DATA.REC_PICK_PREFIX}${prev}`),
     );
   }
   if (safeOffset + pageItems.length < categories.length) {
     const next = safeOffset + CATEGORIES_PAGE_SIZE;
     navRow.push(
-      callbackButton('Sig ➡️', `${CALLBACK_DATA.MENU_PAGE_PREFIX}${next}`),
+      callbackButton('Sig ➡️', `${CALLBACK_DATA.REC_PICK_PREFIX}${next}`),
     );
   }
   if (navRow.length > 0) {
     rows.push(navRow);
   }
 
-  rows.push([
-    callbackButton('➕ Nueva categoría', CALLBACK_DATA.CAT_NEW),
-    callbackButton('✏️ Editar movimiento', 'ed:pg:all:0'),
-  ]);
+  rows.push([callbackButton('⬅️ Menú principal', CALLBACK_DATA.MENU_MAIN)]);
 
   return htmlKeyboard(rows);
+}
+
+export function buildQueryMenuText(): string {
+  return [
+    '📊 <b>Consultar movimientos</b>',
+    '',
+    'Elige un período rápido o escríbeme/envíame una nota de voz con tu consulta:',
+    '• <code>Gastos del 1 al 15 de noviembre</code>',
+    '• <code>Mis gastos desde el lunes pasado hasta hoy</code>',
+    '• <code>Compara este mes con el mes pasado</code>',
+  ].join('\n');
+}
+
+export function buildQueryMenuKeyboard(): InlineKeyboardReplyExtra {
+  return htmlKeyboard([
+    [
+      callbackButton('📅 Hoy', `${CALLBACK_DATA.QUERY_QUICK_PREFIX}today`),
+      callbackButton('📅 Ayer', `${CALLBACK_DATA.QUERY_QUICK_PREFIX}yest`),
+      callbackButton(
+        '📅 Esta semana',
+        `${CALLBACK_DATA.QUERY_QUICK_PREFIX}week`,
+      ),
+    ],
+    [
+      callbackButton('📅 Este mes', `${CALLBACK_DATA.QUERY_QUICK_PREFIX}month`),
+      callbackButton(
+        '📅 Mes pasado',
+        `${CALLBACK_DATA.QUERY_QUICK_PREFIX}prev`,
+      ),
+    ],
+    [callbackButton('⬅️ Menú principal', CALLBACK_DATA.MENU_MAIN)],
+  ]);
 }
 
 export function formatTypeHubText(
@@ -390,8 +435,9 @@ export function buildCategoriesListKeyboard(): InlineKeyboardReplyExtra {
   return htmlKeyboard([
     [
       callbackButton('➕ Nueva categoría', CALLBACK_DATA.CAT_NEW),
-      callbackButton('⬅️ Volver al menú', CALLBACK_DATA.MENU_MAIN),
+      callbackButton('✏️ Editar categoría', CALLBACK_DATA.CAT_EDIT_LIST),
     ],
+    [callbackButton('⬅️ Menú principal', CALLBACK_DATA.MENU_MAIN)],
   ]);
 }
 

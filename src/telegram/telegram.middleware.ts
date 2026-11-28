@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { CategoriesService } from '../categories/categories.service';
 import { UsersService } from '../users/users.service';
 import { escapeHtml, extractUserName } from './telegram.format';
 import { buildMainMenuKeyboard, buildMainMenuText } from './telegram.menu';
@@ -12,10 +11,7 @@ export class TelegramMiddleware {
   // Keeps in-memory flag only during first-time registration because conversation_state requires an existing user_id FK.
   private readonly pendingRegistration = new Map<number, boolean>();
 
-  constructor(
-    private readonly userService: UsersService,
-    private readonly categoriesService: CategoriesService,
-  ) {}
+  constructor(private readonly userService: UsersService) {}
 
   async handle(ctx: BotContext, next: () => Promise<void>): Promise<void> {
     const telegramId = ctx.from?.id;
@@ -55,13 +51,9 @@ export class TelegramMiddleware {
         timezone: newUser.timezone,
       });
 
-      const categories = await this.categoriesService.listActiveByUser(
-        newUser.id,
-      );
-
       await ctx.reply(
         `¡Listo, <b>${escapeHtml(newUser.name)}</b>! Ya podemos empezar 🥳\n\n${buildMainMenuText(newUser.name)}`,
-        buildMainMenuKeyboard(categories, 0),
+        buildMainMenuKeyboard(),
       );
       return;
     }

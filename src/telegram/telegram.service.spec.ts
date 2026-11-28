@@ -9,6 +9,8 @@ import { extractUserName, looksLikeCommandSentence } from './telegram.format';
 import {
   buildCategoryViewKeyboard,
   buildMainMenuKeyboard,
+  buildQueryMenuKeyboard,
+  buildRecordCategoryStartPickerKeyboard,
   buildRecordConfirmKeyboard,
   buildTypeHubKeyboard,
   formatGroupedCategories,
@@ -87,7 +89,9 @@ describe('TelegramService', () => {
       isDefault: false,
     };
     const keyboards = [
-      buildMainMenuKeyboard([sampleCategory], 0).reply_markup,
+      buildMainMenuKeyboard().reply_markup,
+      buildQueryMenuKeyboard().reply_markup,
+      buildRecordCategoryStartPickerKeyboard([sampleCategory], 0).reply_markup,
       buildRecordConfirmKeyboard().reply_markup,
       buildTypeHubKeyboard('gasto', [sampleCategory], 0).reply_markup,
       buildCategoryViewKeyboard(sampleCategory, 0, 10, 25, 10).reply_markup,

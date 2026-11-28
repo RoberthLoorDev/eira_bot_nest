@@ -2,6 +2,7 @@ import {
   formatLocalDateLabel,
   formatUtcForUser,
   getCurrentMonthLocalRange,
+  getCurrentWeekLocalRange,
   getLocalDateRangeUtc,
   getLocalDateString,
   getLocalWeekdayName,
@@ -171,6 +172,11 @@ describe('datetime.util', () => {
     expect(getYesterdayLocalRange(nowUtc, 'America/Guayaquil')).toEqual({
       startDate: '2026-11-27',
       endDate: '2026-11-27',
+    });
+    // 2026-11-28 is Saturday -> Monday of that week is 2026-11-23
+    expect(getCurrentWeekLocalRange(nowUtc, 'America/Guayaquil')).toEqual({
+      startDate: '2026-11-23',
+      endDate: '2026-11-28',
     });
   });
 });

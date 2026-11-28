@@ -127,6 +127,18 @@ export function getYesterdayLocalRange(
   return { startDate: yesterday, endDate: yesterday };
 }
 
+export function getCurrentWeekLocalRange(
+  nowUtc: Date,
+  timezone: string,
+): LocalDateRange {
+  const safeTz = resolveTimezone(timezone);
+  const today = formatInTimeZone(nowUtc, safeTz, 'yyyy-MM-dd');
+  // ISO weekday: 1 = Monday ... 7 = Sunday.
+  const isoDay = Number(formatInTimeZone(nowUtc, safeTz, 'i'));
+  const monday = addCalendarDays(today, -(isoDay - 1));
+  return { startDate: monday, endDate: today };
+}
+
 export function parseTimeHHmm(rawTime: string): string | null {
   const trimmed = rawTime
     .trim()

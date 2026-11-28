@@ -150,7 +150,7 @@ export class TelegramEditHandler {
           await safeEditOrReply(
             ctx,
             buildMainMenuText(user.name),
-            await this.getMainMenuKeyboard(user.id),
+            buildMainMenuKeyboard(),
           );
           return;
         }
@@ -227,7 +227,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          await this.getMainMenuKeyboard(user.id),
+          buildMainMenuKeyboard(),
         );
         return;
       }
@@ -272,7 +272,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          await this.getMainMenuKeyboard(user.id),
+          buildMainMenuKeyboard(),
         );
         return;
       }
@@ -289,7 +289,7 @@ export class TelegramEditHandler {
           deleted
             ? '🗑️ Movimiento eliminado correctamente.\n\n¿Qué deseas hacer ahora?'
             : 'No encontré ese movimiento.',
-          await this.getMainMenuKeyboard(user.id),
+          buildMainMenuKeyboard(),
         );
         return;
       }
@@ -311,7 +311,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           'No pude aplicar los cambios al movimiento. Intenta de nuevo.',
-          await this.getMainMenuKeyboard(user.id),
+          buildMainMenuKeyboard(),
         );
         return;
       }
@@ -320,7 +320,24 @@ export class TelegramEditHandler {
       await safeEditOrReply(
         ctx,
         `✅ Movimiento actualizado:\n• $${updated.record.amountFormatted} · ${updated.record.description} (${updated.record.categoryName})\n\n¿Qué deseas hacer ahora?`,
-        await this.getMainMenuKeyboard(user.id),
+        buildMainMenuKeyboard(),
+      );
+    });
+
+    bot.action('ed:c:list', async (ctx) => {
+      const user = await requireCallbackUser(ctx);
+      if (!user) return;
+      const categories = await this.categoriesService.listActiveByUser(user.id);
+      await this.conversationService.setState({
+        userId: user.id,
+        pendingAction: 'selecting_category_to_edit',
+        pendingData: {},
+      });
+      await ctx.answerCbQuery();
+      await safeEditOrReply(
+        ctx,
+        '🏷️ <b>¿Qué categoría deseas editar?</b>',
+        buildCategoryPickerForEditKeyboard(categories),
       );
     });
 
@@ -375,7 +392,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          await this.getMainMenuKeyboard(user.id),
+          buildMainMenuKeyboard(),
         );
         return;
       }
@@ -427,7 +444,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          await this.getMainMenuKeyboard(user.id),
+          buildMainMenuKeyboard(),
         );
         return;
       }
@@ -468,7 +485,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           buildMainMenuText(user.name),
-          await this.getMainMenuKeyboard(user.id),
+          buildMainMenuKeyboard(),
         );
         return;
       }
@@ -500,7 +517,7 @@ export class TelegramEditHandler {
         await safeEditOrReply(
           ctx,
           'No pude actualizar la categoría. Verifica los datos e intenta de nuevo.',
-          await this.getMainMenuKeyboard(user.id),
+          buildMainMenuKeyboard(),
         );
         return;
       }
@@ -510,7 +527,7 @@ export class TelegramEditHandler {
       await safeEditOrReply(
         ctx,
         `✅ Categoría actualizada: "${updated.category.name}" (${updated.category.type})\n\n¿Qué deseas hacer ahora?`,
-        await this.getMainMenuKeyboard(user.id),
+        buildMainMenuKeyboard(),
       );
     });
   }
@@ -728,10 +745,7 @@ export class TelegramEditHandler {
       );
       if (!record) {
         await this.conversationService.clearState(user.id);
-        await ctx.reply(
-          'No encontré ese movimiento.',
-          await this.getMainMenuKeyboard(user.id),
-        );
+        await ctx.reply('No encontré ese movimiento.', buildMainMenuKeyboard());
         return true;
       }
 
@@ -796,10 +810,7 @@ export class TelegramEditHandler {
       );
       if (!category) {
         await this.conversationService.clearState(user.id);
-        await ctx.reply(
-          'Categoría no encontrada.',
-          await this.getMainMenuKeyboard(user.id),
-        );
+        await ctx.reply('Categoría no encontrada.', buildMainMenuKeyboard());
         return true;
       }
 
@@ -872,10 +883,7 @@ export class TelegramEditHandler {
     const record = await this.recordsService.findActiveById(user.id, recordId);
     if (!record) {
       await this.conversationService.clearState(user.id);
-      await ctx.reply(
-        'Movimiento no encontrado.',
-        await this.getMainMenuKeyboard(user.id),
-      );
+      await ctx.reply('Movimiento no encontrado.', buildMainMenuKeyboard());
       return;
     }
 
@@ -1264,12 +1272,5 @@ export class TelegramEditHandler {
       return;
     }
     await ctx.reply(text, keyboard);
-  }
-
-  private async getMainMenuKeyboard(
-    userId: string,
-  ): Promise<InlineKeyboardReplyExtra> {
-    const categories = await this.categoriesService.listActiveByUser(userId);
-    return buildMainMenuKeyboard(categories, 0);
   }
 }
