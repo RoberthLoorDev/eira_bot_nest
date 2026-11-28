@@ -11,6 +11,14 @@ import {
   RecordWithCategory,
 } from '../records/records.types';
 
+import {
+  CALLBACK_DATA,
+  InlineButtonItem,
+  InlineKeyboardReplyExtra,
+} from './telegram.types';
+
+const QUERY_PAGE_PREFIX = 'q:pg:';
+
 const TYPE_PLURAL_LABELS: Record<CategoryTypeValue, string> = {
   gasto: 'Gastos',
   ingreso: 'Ingresos',
@@ -59,6 +67,42 @@ export interface QueryReportInput {
   timezone: string;
   type?: CategoryTypeValue;
   categoryName?: string;
+  offset?: number;
+}
+
+export function buildQueryPaginationKeyboard(
+  offset: number,
+  shownCount: number,
+  totalCount: number,
+  pageSize: number,
+): InlineKeyboardReplyExtra | null {
+  if (totalCount <= pageSize && offset === 0) {
+    return null;
+  }
+
+  const navRow: InlineButtonItem[] = [];
+  if (offset > 0) {
+    navRow.push({
+      text: '⬅️ Ant',
+      callback_data: `${QUERY_PAGE_PREFIX}${Math.max(0, offset - pageSize)}`,
+    });
+  }
+  if (offset + shownCount < totalCount) {
+    navRow.push({
+      text: 'Sig ➡️',
+      callback_data: `${QUERY_PAGE_PREFIX}${offset + pageSize}`,
+    });
+  }
+
+  const rows: InlineButtonItem[][] = [];
+  if (navRow.length > 0) {
+    rows.push(navRow);
+  }
+  rows.push([
+    { text: '⬅️ Volver al menú', callback_data: CALLBACK_DATA.MENU_MAIN },
+  ]);
+
+  return { reply_markup: { inline_keyboard: rows } };
 }
 
 export function formatQueryReport(input: QueryReportInput): string {
@@ -89,21 +133,26 @@ export function formatQueryReport(input: QueryReportInput): string {
     input.timezone,
   );
 
-  lines.push('', '🧾 Últimos movimientos:');
+  const offset = input.offset ?? 0;
+  lines.push('', '🧾 Movimientos (más recientes primero):');
+  let index = 1;
   for (const [dayKey, dayRecords] of grouped.entries()) {
     lines.push(`📅 ${formatLocalDateLabel(dayKey)}`);
     for (const rec of dayRecords) {
       const time = formatUtcTimeForUser(rec.occurredAt, input.timezone);
       lines.push(
-        `  • ${time} · ${formatMoney(rec.amount)} · ${rec.description} (${rec.categoryName})`,
+        `  #${index} · ${time} · ${formatMoney(rec.amount)} · ${rec.description} (${rec.categoryName})`,
       );
+      index += 1;
     }
   }
 
   if (input.summary.totalCount > input.summary.recentRecords.length) {
+    const startNum = offset + 1;
+    const endNum = offset + input.summary.recentRecords.length;
     lines.push(
       '',
-      `(Mostrando los últimos ${input.summary.recentRecords.length} de ${input.summary.totalCount} movimientos)`,
+      `(Mostrando ${startNum}-${endNum} de ${input.summary.totalCount} movimientos · Puedes decir "edita el #1")`,
     );
   }
 

@@ -43,6 +43,7 @@ export interface QueryRecordsRangeInput {
   type?: CategoryTypeValue;
   categoryId?: string;
   recentLimit?: number;
+  offset?: number;
 }
 
 export interface CategoryTotalItem {
@@ -76,3 +77,39 @@ export interface CompareRecordsSummary {
   diffPercent: number | null;
   topCategoryChanges: CategoryDiffItem[];
 }
+
+export interface SearchRecordsInput {
+  userId: string;
+  searchQuery?: string;
+  startUtc?: Date;
+  endExclusiveUtc?: Date;
+  skip?: number;
+  take?: number;
+}
+
+export interface PaginatedRecordsResult {
+  items: RecordWithCategory[];
+  totalCount: number;
+  skip: number;
+  take: number;
+}
+
+export interface UpdateRecordInput {
+  userId: string;
+  recordId: string;
+  amount?: number;
+  description?: string;
+  categoryId?: string;
+  occurredAt?: Date;
+}
+
+export type UpdateRecordResult =
+  | { ok: true; record: RecordWithCategory }
+  | {
+      ok: false;
+      reason:
+        | 'not_found'
+        | 'invalid_amount'
+        | 'invalid_description'
+        | 'no_changes';
+    };

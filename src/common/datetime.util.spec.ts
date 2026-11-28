@@ -6,7 +6,12 @@ import {
   getLocalDateString,
   getLocalWeekdayName,
   getPreviousMonthLocalRange,
+  getTodayLocalRange,
+  getYesterdayLocalRange,
   parseLocalDateToUtc,
+  parseTimeHHmm,
+  updateLocalDateKeepingTime,
+  updateLocalTimeKeepingDate,
 } from './datetime.util';
 
 describe('datetime.util', () => {
@@ -97,5 +102,48 @@ describe('datetime.util', () => {
   it('should fall back to default timezone when timezone is invalid', () => {
     const utcDate = new Date('2026-11-19T02:30:00.000Z');
     expect(getLocalDateString(utcDate, 'Invalid/Zone')).toBe('2026-11-18');
+  });
+
+  it('should update local date while preserving local clock time', () => {
+    // 2026-11-28 14:30 in America/Guayaquil (UTC-5) = 2026-11-28T19:30:00Z
+    const existingUtc = new Date('2026-11-28T19:30:00.000Z');
+    const updated = updateLocalDateKeepingTime(
+      existingUtc,
+      '2026-11-27',
+      'America/Guayaquil',
+    );
+    expect(updated).not.toBeNull();
+    expect(formatUtcForUser(updated!, 'America/Guayaquil')).toBe(
+      '27/11/2026 14:30',
+    );
+  });
+
+  it('should update local time while preserving local date and validate HH:mm', () => {
+    const existingUtc = new Date('2026-11-28T19:30:00.000Z');
+    const updated = updateLocalTimeKeepingDate(
+      existingUtc,
+      '9:15',
+      'America/Guayaquil',
+    );
+    expect(updated).not.toBeNull();
+    expect(formatUtcForUser(updated!, 'America/Guayaquil')).toBe(
+      '28/11/2026 09:15',
+    );
+    expect(parseTimeHHmm('25:99')).toBeNull();
+    expect(
+      updateLocalTimeKeepingDate(existingUtc, '25:00', 'America/Guayaquil'),
+    ).toBeNull();
+  });
+
+  it('should compute today and yesterday local ranges', () => {
+    const nowUtc = new Date('2026-11-28T19:30:00.000Z');
+    expect(getTodayLocalRange(nowUtc, 'America/Guayaquil')).toEqual({
+      startDate: '2026-11-28',
+      endDate: '2026-11-28',
+    });
+    expect(getYesterdayLocalRange(nowUtc, 'America/Guayaquil')).toEqual({
+      startDate: '2026-11-27',
+      endDate: '2026-11-27',
+    });
   });
 });

@@ -7,6 +7,8 @@ import {
   CreateCategoryInput,
   CreateCategoryResult,
   GroupedCategories,
+  UpdateCategoryInput,
+  UpdateCategoryResult,
 } from './categories.types';
 
 const MAX_CATEGORY_NAME_LENGTH = 100;
@@ -86,6 +88,64 @@ export class CategoriesService {
       return { ok: true, category };
     } catch (error: unknown) {
       // Handle race conditions against the case-sensitive unique constraint.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return { ok: false, reason: 'duplicate' };
+      }
+      throw error;
+    }
+  }
+
+  async updateForUser(
+    input: UpdateCategoryInput,
+  ): Promise<UpdateCategoryResult> {
+    const existing = await this.categoriesRepository.findActiveById(
+      input.userId,
+      input.categoryId,
+    );
+    if (!existing) {
+      return { ok: false, reason: 'not_found' };
+    }
+
+    const updateData: { name?: string; type?: CategoryTypeValue } = {};
+
+    if (input.name !== undefined) {
+      const trimmedName = input.name.trim();
+      if (trimmedName.length === 0) {
+        return { ok: false, reason: 'invalid_name' };
+      }
+      if (trimmedName.length > MAX_CATEGORY_NAME_LENGTH) {
+        return { ok: false, reason: 'name_too_long' };
+      }
+
+      const duplicate =
+        await this.categoriesRepository.findActiveByNameInsensitive(
+          input.userId,
+          trimmedName,
+        );
+      if (duplicate && duplicate.id !== existing.id) {
+        return { ok: false, reason: 'duplicate' };
+      }
+      updateData.name = trimmedName;
+    }
+
+    if (input.type !== undefined) {
+      updateData.type = input.type;
+    }
+
+    if (updateData.name === undefined && updateData.type === undefined) {
+      return { ok: false, reason: 'no_changes' };
+    }
+
+    try {
+      const updated = await this.categoriesRepository.updateCategory(
+        existing.id,
+        updateData,
+      );
+      return { ok: true, category: updated };
+    } catch (error: unknown) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'

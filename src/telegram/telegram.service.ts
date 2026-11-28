@@ -23,6 +23,7 @@ import {
 import { ConversationService } from '../conversation/conversation.service';
 import { RecordDraftPendingData } from '../conversation/conversation.types';
 import { RecordsService } from '../records/records.service';
+import { TelegramEditHandler } from './telegram.edit.handler';
 import { TelegramMiddleware } from './telegram.middleware';
 import {
   buildCancelKeyboard,
@@ -37,7 +38,11 @@ import {
   formatRecordDraftCard,
   formatSavedRecordSummary,
 } from './telegram.menu';
-import { formatComparisonReport, formatQueryReport } from './telegram.reports';
+import {
+  buildQueryPaginationKeyboard,
+  formatComparisonReport,
+  formatQueryReport,
+} from './telegram.reports';
 import {
   AuthenticatedUser,
   BotContext,
@@ -65,6 +70,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     private readonly categoriesService: CategoriesService,
     private readonly recordsService: RecordsService,
     private readonly aiService: AiService,
+    private readonly editHandler: TelegramEditHandler,
   ) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     if (!token) {
@@ -159,6 +165,80 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
   private registerActions(): void {
     this.registerMenuAndCategoryActions();
     this.registerRecordActions();
+    this.editHandler.registerActions(
+      this.bot,
+      (ctx) => this.requireCallbackUser(ctx),
+      (ctx, text, extra) => this.safeEditOrReply(ctx, text, extra),
+    );
+
+    this.bot.action(/^q:pg:(\d+)$/, async (ctx) => {
+      const user = await this.requireCallbackUser(ctx);
+      if (!user) {
+        return;
+      }
+      const offset = Number(ctx.match[1]);
+      const active = await this.conversationService.getActiveState(user.id);
+      const data = active.state?.pendingData;
+      if (
+        active.state?.pendingAction !== 'viewing_query_results' ||
+        !data?.queryStartDate ||
+        !data.queryEndDate
+      ) {
+        await ctx.answerCbQuery('Tu consulta expiró. Pregúntame de nuevo.');
+        await this.safeEditOrReply(
+          ctx,
+          buildMainMenuText(user.name),
+          buildMainMenuKeyboard(),
+        );
+        return;
+      }
+
+      const pageSize = 10;
+      const rangeUtc = getLocalDateRangeUtc(
+        data.queryStartDate,
+        data.queryEndDate,
+        user.timezone,
+      );
+      const summary = await this.recordsService.queryByRange({
+        userId: user.id,
+        startUtc: rangeUtc.startUtc,
+        endExclusiveUtc: rangeUtc.endExclusiveUtc,
+        type: data.categoryId ? undefined : data.type,
+        categoryId: data.categoryId,
+        recentLimit: pageSize,
+        offset,
+      });
+
+      await this.conversationService.setState({
+        userId: user.id,
+        pendingAction: 'viewing_query_results',
+        pendingData: {
+          ...data,
+          listOffset: offset,
+          lastListedRecordIds: summary.recentRecords.map((rec) => rec.id),
+        },
+      });
+
+      const report = formatQueryReport({
+        summary,
+        range: { startDate: rangeUtc.startDate, endDate: rangeUtc.endDate },
+        timezone: user.timezone,
+        type: data.type,
+        categoryName: data.categoryName,
+        offset,
+      });
+
+      const keyboard =
+        buildQueryPaginationKeyboard(
+          offset,
+          summary.recentRecords.length,
+          summary.totalCount,
+          pageSize,
+        ) ?? buildMainMenuKeyboard();
+
+      await ctx.answerCbQuery();
+      await this.safeEditOrReply(ctx, report, keyboard);
+    });
 
     this.bot.action(CALLBACK_DATA.FLOW_CANCEL, async (ctx) => {
       const user = await this.requireCallbackUser(ctx);
@@ -623,12 +703,31 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    if (active.state) {
+      const handledByEdit = await this.editHandler.handlePendingEditText(
+        ctx,
+        user,
+        rawText,
+        active.state,
+      );
+      if (handledByEdit) {
+        return;
+      }
+    }
+
     if (this.isShortGreeting(rawText)) {
       await ctx.reply(buildMainMenuText(user.name), buildMainMenuKeyboard());
       return;
     }
 
-    await this.handleRecordTextExtraction(ctx, user, rawText);
+    const lastListedRecordIds = active.state?.pendingData?.lastListedRecordIds;
+    await this.handleRecordTextExtraction(
+      ctx,
+      user,
+      rawText,
+      undefined,
+      lastListedRecordIds,
+    );
   }
 
   private async handleVoiceInput(
@@ -685,6 +784,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     user: AuthenticatedUser,
     rawText: string,
     forcedType?: CategoryTypeValue,
+    lastListedRecordIds?: string[],
   ): Promise<void> {
     const categories = await this.categoriesService.listActiveByUser(user.id);
     const nowUtc = new Date();
@@ -745,6 +845,28 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         extraction.data,
         categories,
         nowUtc,
+      );
+      return;
+    }
+
+    if (extraction.data.intent === 'edit_record' && !forcedType) {
+      await this.editHandler.handleEditRecordIntent(
+        ctx,
+        user,
+        extraction.data,
+        categories,
+        nowUtc,
+        lastListedRecordIds,
+      );
+      return;
+    }
+
+    if (extraction.data.intent === 'edit_category' && !forcedType) {
+      await this.editHandler.handleEditCategoryIntent(
+        ctx,
+        user,
+        extraction.data,
+        categories,
       );
       return;
     }
@@ -879,6 +1001,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         ? payload.startDate!
         : defaultRange.endDate;
 
+    const pageSize = 10;
     const rangeUtc = getLocalDateRangeUtc(startStr, endStr, user.timezone);
     const summary = await this.recordsService.queryByRange({
       userId: user.id,
@@ -886,6 +1009,8 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       endExclusiveUtc: rangeUtc.endExclusiveUtc,
       type: filter.category ? undefined : (payload.type ?? undefined),
       categoryId: filter.category?.id,
+      recentLimit: pageSize,
+      offset: 0,
     });
 
     const report = formatQueryReport({
@@ -894,9 +1019,34 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       timezone: user.timezone,
       type: payload.type ?? undefined,
       categoryName: filter.category?.name,
+      offset: 0,
     });
 
-    await ctx.reply(report, buildMainMenuKeyboard());
+    if (summary.recentRecords.length > 0) {
+      await this.conversationService.setState({
+        userId: user.id,
+        pendingAction: 'viewing_query_results',
+        pendingData: {
+          queryStartDate: rangeUtc.startDate,
+          queryEndDate: rangeUtc.endDate,
+          type: payload.type ?? undefined,
+          categoryId: filter.category?.id,
+          categoryName: filter.category?.name,
+          listOffset: 0,
+          lastListedRecordIds: summary.recentRecords.map((rec) => rec.id),
+        },
+      });
+    }
+
+    const keyboard =
+      buildQueryPaginationKeyboard(
+        0,
+        summary.recentRecords.length,
+        summary.totalCount,
+        pageSize,
+      ) ?? buildMainMenuKeyboard();
+
+    await ctx.reply(report, keyboard);
   }
 
   private async handleCompareRecordsIntent(

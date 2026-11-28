@@ -101,6 +101,8 @@ export class AiService {
           '- "compare_records": user asks to compare movements between two periods or two dates.',
           '- "list_categories": user asks to list, show, or remind them of their categories.',
           '- "create_category": user wants to create or add a new category (put the requested name in categoryName and type if mentioned).',
+          '- "edit_record": user wants to edit, update, move, change date/time/amount/description/category of an existing movement, or delete a movement.',
+          '- "edit_category": user wants to rename a category or change its type.',
           '- "unknown": unrelated chat or greeting.',
         ].join('\n');
 
@@ -110,17 +112,19 @@ export class AiService {
       `Recent past weekdays: ${recentWeekdays}.`,
       intentRule,
       `User existing categories: ${categoryList}`,
-      'Return ONLY a JSON object with keys: intent, type, amount, description, categoryName, occurredAtDate, startDate, endDate, compareStartDate, compareEndDate.',
+      'Return ONLY a JSON object with keys: intent, type, amount, description, categoryName, occurredAtDate, startDate, endDate, compareStartDate, compareEndDate, searchQuery, recordIndex, newName, newAmount, newDescription, newCategoryName, newDate, newTime.',
       'Rules:',
-      '- type: set "gasto" whenever user mentions gastos/gasté/compras, "ingreso" for ingresos/gané/sueldo, "ahorro" for ahorros/ahorré. Use null ONLY if user asks for all movements without specifying type.',
+      '- type: set "gasto" whenever user mentions gastos/gasté/compras, "ingreso" for ingresos/gané/sueldo, "ahorro" for ahorros/ahorré. For edit_category, put the NEW desired type here if mentioned. Use null otherwise.',
       '- amount: for create_record, positive decimal number in dollars (e.g. "25 centavos" -> 0.25, "50 ctvs" -> 0.5, "1,25" -> 1.25), otherwise null. Ignore street or date numbers.',
       '- description: for create_record, short clean summary, otherwise null.',
-      '- categoryName: if the user mentions a category or budget name (e.g. "en Comida", "en Navidad", "gastos hormiga"), return the matching existing category name if it exists, OR that exact mentioned name even if not in the list. Otherwise null.',
+      '- categoryName: for create_record/query_records/compare_records/create_category/edit_category, the target category name (existing or requested). Otherwise null.',
       '- occurredAtDate: for create_record, "YYYY-MM-DD" in user local date only if user mentions a date (e.g. "ayer"), otherwise null.',
       '- Date resolution rule: weekdays without year (e.g. "el jueves" when today is Friday) ALWAYS refer to the most recent PAST occurrence, NEVER the future. Weeks run Monday to Sunday.',
       '- For query_records: set startDate and endDate ("YYYY-MM-DD", inclusive). Single day uses the same date for both. "este mes" = 1st of current month to today. "mes pasado" = full previous calendar month. "semana pasada" = previous Monday to Sunday. "hace dos semanas" = Monday to Sunday of two weeks ago.',
       '- For compare_records: set compareStartDate/compareEndDate as the OLDER/baseline period (e.g. mes pasado) and startDate/endDate as the NEWER/target period (e.g. este mes).',
-      '- Set unused date fields to null.',
+      '- For edit_record: put keyword to find the movement in searchQuery (e.g. "papitas", "mando PS5"), OR 1-based number in recordIndex if user refers to a numbered item (e.g. "el 2" -> 2). Put requested changes in newAmount (decimal dollars), newDescription, newCategoryName, newDate ("YYYY-MM-DD"), newTime ("HH:mm" 24h). Also set startDate/endDate if user mentions when the movement happened (e.g. "de ayer").',
+      '- For edit_category: put the current category name in categoryName, the new name in newName, and new type in type if requested.',
+      '- Set unused fields to null.',
     ].join('\n');
   }
 

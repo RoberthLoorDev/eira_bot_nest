@@ -5,9 +5,42 @@ export type PendingAction =
   | 'awaiting_record_amount'
   | 'awaiting_record_type'
   | 'awaiting_record_category'
-  | 'confirm_create_record';
+  | 'confirm_create_record'
+  | 'viewing_query_results'
+  | 'selecting_record_to_edit'
+  | 'editing_record_menu'
+  | 'editing_record_field'
+  | 'confirm_edit_record'
+  | 'selecting_category_to_edit'
+  | 'editing_category_menu'
+  | 'editing_category_name'
+  | 'confirm_edit_category';
 
 export type CategoryTypeValue = 'gasto' | 'ingreso' | 'ahorro';
+
+export type EditableRecordField =
+  | 'amount'
+  | 'description'
+  | 'date'
+  | 'time'
+  | 'category';
+
+export type EditListFilter = 'all' | 'today' | 'yest' | 'month';
+
+export interface RecordEditPatch {
+  amount?: number;
+  description?: string;
+  categoryId?: string;
+  categoryName?: string;
+  categoryType?: CategoryTypeValue;
+  occurredAtIso?: string;
+  deleteRecord?: boolean;
+}
+
+export interface CategoryEditPatch {
+  name?: string;
+  type?: CategoryTypeValue;
+}
 
 export interface RecordDraftPendingData {
   type?: CategoryTypeValue;
@@ -17,6 +50,17 @@ export interface RecordDraftPendingData {
   categoryName?: string;
   suggestedCategoryName?: string;
   occurredAtIso?: string;
+  lastListedRecordIds?: string[];
+  editingRecordId?: string;
+  editingField?: EditableRecordField;
+  recordPatch?: RecordEditPatch;
+  editingCategoryId?: string;
+  categoryPatch?: CategoryEditPatch;
+  searchQuery?: string;
+  listFilter?: EditListFilter;
+  listOffset?: number;
+  queryStartDate?: string;
+  queryEndDate?: string;
 }
 
 export type ConversationPendingData = RecordDraftPendingData;

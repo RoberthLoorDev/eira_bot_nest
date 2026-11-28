@@ -9,6 +9,8 @@ export type AiIntent =
   | 'compare_records'
   | 'list_categories'
   | 'create_category'
+  | 'edit_record'
+  | 'edit_category'
   | 'unknown';
 
 export interface ExtractedRecordPayload {
@@ -22,6 +24,14 @@ export interface ExtractedRecordPayload {
   endDate: string | null;
   compareStartDate: string | null;
   compareEndDate: string | null;
+  searchQuery: string | null;
+  recordIndex: number | null;
+  newName: string | null;
+  newAmount: number | null;
+  newDescription: string | null;
+  newCategoryName: string | null;
+  newDate: string | null;
+  newTime: string | null;
 }
 
 export interface ExtractRecordInput {

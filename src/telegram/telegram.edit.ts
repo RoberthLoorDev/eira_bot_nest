@@ -1,0 +1,313 @@
+import {
+  CategoryItem,
+  CategoryTypeValue,
+} from '../categories/categories.types';
+import {
+  formatLocalDateLabel,
+  formatUtcForUser,
+  getLocalDateString,
+} from '../common/datetime.util';
+import {
+  CategoryEditPatch,
+  EditListFilter,
+  RecordEditPatch,
+} from '../conversation/conversation.types';
+import {
+  PaginatedRecordsResult,
+  RecordWithCategory,
+} from '../records/records.types';
+import {
+  CALLBACK_DATA,
+  InlineButtonItem,
+  InlineKeyboardReplyExtra,
+} from './telegram.types';
+
+export const EDIT_CALLBACK = {
+  REC_SELECT_PREFIX: 'ed:r:',
+  REC_PAGE_PREFIX: 'ed:pg:',
+  REC_FIELD_PREFIX: 'ed:f:',
+  REC_CAT_PREFIX: 'ed:rc:',
+  CAT_SELECT_PREFIX: 'ed:c:',
+  CAT_FIELD_PREFIX: 'ed:cf:',
+  CAT_TYPE_PREFIX: 'ed:ct:',
+  CONFIRM_REC: 'ed:ok:r',
+  CONFIRM_CAT: 'ed:ok:c',
+} as const;
+
+const TYPE_ICONS: Record<CategoryTypeValue, string> = {
+  gasto: '💸',
+  ingreso: '💰',
+  ahorro: '🐷',
+};
+
+const TYPE_NAMES: Record<CategoryTypeValue, string> = {
+  gasto: '💸 Gasto',
+  ingreso: '💰 Ingreso',
+  ahorro: '🐷 Ahorro',
+};
+
+function btn(text: string, callbackData: string): InlineButtonItem {
+  return { text, callback_data: callbackData };
+}
+
+function truncateText(text: string, maxLen: number): string {
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
+}
+
+export function buildRecordPickerKeyboard(
+  result: PaginatedRecordsResult,
+  filter: EditListFilter,
+  timezone: string,
+): InlineKeyboardReplyExtra {
+  const rows: InlineButtonItem[][] = [];
+
+  result.items.forEach((item, idx) => {
+    const number = result.skip + idx + 1;
+    const dayStr = formatLocalDateLabel(
+      getLocalDateString(item.occurredAt, timezone),
+    ).slice(0, 5);
+    const icon = TYPE_ICONS[item.categoryType];
+    const desc = truncateText(item.description, 22);
+    const label = `${number}. ${icon} $${item.amountFormatted} · ${desc} (${dayStr})`;
+    rows.push([btn(label, `${EDIT_CALLBACK.REC_SELECT_PREFIX}${item.id}`)]);
+  });
+
+  const navRow: InlineButtonItem[] = [];
+  if (result.skip > 0) {
+    const prevOffset = Math.max(0, result.skip - result.take);
+    navRow.push(
+      btn('⬅️ Ant', `${EDIT_CALLBACK.REC_PAGE_PREFIX}${filter}:${prevOffset}`),
+    );
+  }
+  if (result.skip + result.items.length < result.totalCount) {
+    const nextOffset = result.skip + result.take;
+    navRow.push(
+      btn('Sig ➡️', `${EDIT_CALLBACK.REC_PAGE_PREFIX}${filter}:${nextOffset}`),
+    );
+  }
+  if (navRow.length > 0) {
+    rows.push(navRow);
+  }
+
+  rows.push([
+    btn('📅 Hoy', `${EDIT_CALLBACK.REC_PAGE_PREFIX}today:0`),
+    btn('📅 Ayer', `${EDIT_CALLBACK.REC_PAGE_PREFIX}yest:0`),
+    btn('📅 Este mes', `${EDIT_CALLBACK.REC_PAGE_PREFIX}month:0`),
+    btn('📋 Todos', `${EDIT_CALLBACK.REC_PAGE_PREFIX}all:0`),
+  ]);
+
+  rows.push([btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)]);
+
+  return { reply_markup: { inline_keyboard: rows } };
+}
+
+export function buildRecordEditMenuKeyboard(): InlineKeyboardReplyExtra {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          btn('💰 Monto', `${EDIT_CALLBACK.REC_FIELD_PREFIX}amount`),
+          btn('📝 Descripción', `${EDIT_CALLBACK.REC_FIELD_PREFIX}description`),
+        ],
+        [
+          btn('📅 Fecha', `${EDIT_CALLBACK.REC_FIELD_PREFIX}date`),
+          btn('⏰ Hora', `${EDIT_CALLBACK.REC_FIELD_PREFIX}time`),
+        ],
+        [
+          btn('🏷️ Categoría', `${EDIT_CALLBACK.REC_FIELD_PREFIX}category`),
+          btn('🗑️ Eliminar', `${EDIT_CALLBACK.REC_FIELD_PREFIX}delete`),
+        ],
+        [btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
+      ],
+    },
+  };
+}
+
+export function buildEditRecordCategoryPickerKeyboard(
+  categories: CategoryItem[],
+): InlineKeyboardReplyExtra {
+  const rows: InlineButtonItem[][] = [];
+  for (let i = 0; i < categories.length; i += 2) {
+    const pair = categories.slice(i, i + 2).map((cat) => {
+      const icon = cat.emoji ? `${cat.emoji} ` : `${TYPE_ICONS[cat.type]} `;
+      return btn(
+        `${icon}${cat.name}`,
+        `${EDIT_CALLBACK.REC_CAT_PREFIX}${cat.id}`,
+      );
+    });
+    rows.push(pair);
+  }
+  rows.push([btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)]);
+  return { reply_markup: { inline_keyboard: rows } };
+}
+
+export function buildCategoryPickerForEditKeyboard(
+  categories: CategoryItem[],
+): InlineKeyboardReplyExtra {
+  const rows: InlineButtonItem[][] = [];
+  for (let i = 0; i < categories.length; i += 2) {
+    const pair = categories.slice(i, i + 2).map((cat) => {
+      const icon = cat.emoji ? `${cat.emoji} ` : `${TYPE_ICONS[cat.type]} `;
+      return btn(
+        `${icon}${cat.name}`,
+        `${EDIT_CALLBACK.CAT_SELECT_PREFIX}${cat.id}`,
+      );
+    });
+    rows.push(pair);
+  }
+  rows.push([btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)]);
+  return { reply_markup: { inline_keyboard: rows } };
+}
+
+export function buildCategoryEditMenuKeyboard(): InlineKeyboardReplyExtra {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          btn('✏️ Renombrar', `${EDIT_CALLBACK.CAT_FIELD_PREFIX}name`),
+          btn('🔄 Cambiar tipo', `${EDIT_CALLBACK.CAT_FIELD_PREFIX}type`),
+        ],
+        [btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
+      ],
+    },
+  };
+}
+
+export function buildCategoryNewTypeKeyboard(): InlineKeyboardReplyExtra {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          btn('💸 Gasto', `${EDIT_CALLBACK.CAT_TYPE_PREFIX}gasto`),
+          btn('💰 Ingreso', `${EDIT_CALLBACK.CAT_TYPE_PREFIX}ingreso`),
+          btn('🐷 Ahorro', `${EDIT_CALLBACK.CAT_TYPE_PREFIX}ahorro`),
+        ],
+        [btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
+      ],
+    },
+  };
+}
+
+export function buildConfirmEditKeyboard(
+  target: 'record' | 'category',
+): InlineKeyboardReplyExtra {
+  const confirmCb =
+    target === 'record' ? EDIT_CALLBACK.CONFIRM_REC : EDIT_CALLBACK.CONFIRM_CAT;
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          btn('✅ Confirmar', confirmCb),
+          btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL),
+        ],
+      ],
+    },
+  };
+}
+
+export function formatRecordDetailCard(
+  record: RecordWithCategory,
+  timezone: string,
+): string {
+  const dateText = formatUtcForUser(record.occurredAt, timezone);
+  return [
+    '✏️ Movimiento seleccionado:',
+    '',
+    `• Tipo: ${TYPE_NAMES[record.categoryType]}`,
+    `• Monto: $${record.amountFormatted}`,
+    `• Descripción: ${record.description}`,
+    `• Categoría: ${record.categoryName}`,
+    `• Fecha: ${dateText}`,
+    '',
+    'Elige qué campo editar o díctame/escríbeme el cambio:',
+  ].join('\n');
+}
+
+export function formatRecordBeforeAfterCard(
+  existing: RecordWithCategory,
+  patch: RecordEditPatch,
+  timezone: string,
+): string {
+  if (patch.deleteRecord) {
+    const dateText = formatUtcForUser(existing.occurredAt, timezone);
+    return [
+      '🗑️ ¿Confirmas eliminar este movimiento?',
+      '',
+      `• Monto: $${existing.amountFormatted}`,
+      `• Descripción: ${existing.description}`,
+      `• Categoría: ${existing.categoryName}`,
+      `• Fecha: ${dateText}`,
+    ].join('\n');
+  }
+
+  const hasAmountChange =
+    patch.amount !== undefined && patch.amount !== existing.amount;
+  const hasDescChange =
+    patch.description !== undefined &&
+    patch.description !== existing.description;
+  const hasCatChange =
+    Boolean(patch.categoryName) && patch.categoryId !== existing.categoryId;
+  const prevDate = formatUtcForUser(existing.occurredAt, timezone);
+  const nextDate = patch.occurredAtIso
+    ? formatUtcForUser(new Date(patch.occurredAtIso), timezone)
+    : prevDate;
+  const hasDateChange = nextDate !== prevDate;
+
+  const prevType = existing.categoryType;
+  const nextType = patch.categoryType ?? prevType;
+  const typeLine =
+    prevType !== nextType
+      ? `• Tipo: ${TYPE_NAMES[prevType]} → ${TYPE_NAMES[nextType]}`
+      : `• Tipo: ${TYPE_NAMES[prevType]}`;
+
+  const amountLine = hasAmountChange
+    ? `• Monto: $${existing.amountFormatted} → $${patch.amount!.toFixed(2)}`
+    : `• Monto: $${existing.amountFormatted}`;
+
+  const descLine = hasDescChange
+    ? `• Descripción: "${existing.description}" → "${patch.description!}"`
+    : `• Descripción: ${existing.description}`;
+
+  const catLine = hasCatChange
+    ? `• Categoría: ${existing.categoryName} → ${patch.categoryName!}`
+    : `• Categoría: ${existing.categoryName}`;
+
+  const dateLine = hasDateChange
+    ? `• Fecha/Hora: ${prevDate} → ${nextDate}`
+    : `• Fecha/Hora: ${prevDate}`;
+
+  return [
+    '📝 Confirma los cambios del movimiento (Antes → Después):',
+    '',
+    typeLine,
+    amountLine,
+    descLine,
+    catLine,
+    dateLine,
+  ].join('\n');
+}
+
+export function formatCategoryBeforeAfterCard(
+  existing: CategoryItem,
+  patch: CategoryEditPatch,
+): string {
+  const hasNameChange =
+    patch.name !== undefined && patch.name !== existing.name;
+  const hasTypeChange =
+    patch.type !== undefined && patch.type !== existing.type;
+
+  const nameLine = hasNameChange
+    ? `• Nombre: "${existing.name}" → "${patch.name!}"`
+    : `• Nombre: ${existing.name}`;
+
+  const typeLine = hasTypeChange
+    ? `• Tipo: ${TYPE_NAMES[existing.type]} → ${TYPE_NAMES[patch.type!]}`
+    : `• Tipo: ${TYPE_NAMES[existing.type]}`;
+
+  return [
+    '🏷️ Confirma los cambios de la categoría (Antes → Después):',
+    '',
+    nameLine,
+    typeLine,
+  ].join('\n');
+}

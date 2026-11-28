@@ -3,6 +3,7 @@ import { AiService } from '../ai/ai.service';
 import { CategoriesService } from '../categories/categories.service';
 import { ConversationService } from '../conversation/conversation.service';
 import { RecordsService } from '../records/records.service';
+import { TelegramEditHandler } from './telegram.edit.handler';
 import { TelegramMiddleware } from './telegram.middleware';
 import {
   buildMainMenuKeyboard,
@@ -52,6 +53,15 @@ describe('TelegramService', () => {
           useValue: {
             extractRecord: jest.fn(),
             transcribeAudio: jest.fn(),
+          },
+        },
+        {
+          provide: TelegramEditHandler,
+          useValue: {
+            registerActions: jest.fn(),
+            handleEditRecordIntent: jest.fn(),
+            handleEditCategoryIntent: jest.fn(),
+            handlePendingEditText: jest.fn(),
           },
         },
       ],

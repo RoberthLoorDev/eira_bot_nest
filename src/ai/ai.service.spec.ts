@@ -61,6 +61,14 @@ describe('AiService', () => {
         endDate: null,
         compareStartDate: null,
         compareEndDate: null,
+        searchQuery: null,
+        recordIndex: null,
+        newName: null,
+        newAmount: null,
+        newDescription: null,
+        newCategoryName: null,
+        newDate: null,
+        newTime: null,
       }),
     );
 
@@ -85,6 +93,14 @@ describe('AiService', () => {
         endDate: null,
         compareStartDate: null,
         compareEndDate: null,
+        searchQuery: null,
+        recordIndex: null,
+        newName: null,
+        newAmount: null,
+        newDescription: null,
+        newCategoryName: null,
+        newDate: null,
+        newTime: null,
       },
     });
     expect(geminiProvider.extractJson).not.toHaveBeenCalled();
@@ -103,6 +119,14 @@ describe('AiService', () => {
         endDate: '2026-11-20',
         compareStartDate: '2026-10-01',
         compareEndDate: '2026-10-31',
+        searchQuery: null,
+        recordIndex: null,
+        newName: null,
+        newAmount: null,
+        newDescription: null,
+        newCategoryName: null,
+        newDate: null,
+        newTime: null,
       }),
     );
 
@@ -127,6 +151,14 @@ describe('AiService', () => {
         endDate: '2026-11-20',
         compareStartDate: '2026-10-01',
         compareEndDate: '2026-10-31',
+        searchQuery: null,
+        recordIndex: null,
+        newName: null,
+        newAmount: null,
+        newDescription: null,
+        newCategoryName: null,
+        newDate: null,
+        newTime: null,
       },
     });
   });
@@ -145,6 +177,14 @@ describe('AiService', () => {
         endDate: null,
         compareStartDate: null,
         compareEndDate: null,
+        searchQuery: null,
+        recordIndex: null,
+        newName: null,
+        newAmount: null,
+        newDescription: null,
+        newCategoryName: null,
+        newDate: null,
+        newTime: null,
       }),
     );
 
@@ -169,6 +209,14 @@ describe('AiService', () => {
         endDate: null,
         compareStartDate: null,
         compareEndDate: null,
+        searchQuery: null,
+        recordIndex: null,
+        newName: null,
+        newAmount: null,
+        newDescription: null,
+        newCategoryName: null,
+        newDate: null,
+        newTime: null,
       },
     });
   });

@@ -6,13 +6,17 @@ import {
   CompareRecordsSummary,
   CreateRecordInput,
   CreateRecordResult,
+  PaginatedRecordsResult,
   QueryRecordsRangeInput,
   QueryRecordsSummary,
   RecordWithCategory,
+  SearchRecordsInput,
+  UpdateRecordInput,
+  UpdateRecordResult,
 } from './records.types';
 
 const MAX_DESCRIPTION_LENGTH = 500;
-const DEFAULT_RECENT_LIMIT = 15;
+const DEFAULT_RECENT_LIMIT = 10;
 const TOP_CATEGORY_CHANGES_LIMIT = 5;
 
 function roundMoney(value: number): number {
@@ -52,7 +56,8 @@ export class RecordsService {
   ): Promise<QueryRecordsSummary> {
     const rows = await this.recordsRepository.findActiveByRange(input);
     const limit = input.recentLimit ?? DEFAULT_RECENT_LIMIT;
-    return this.summarizeRecords(rows, limit);
+    const offset = Math.max(0, input.offset ?? 0);
+    return this.summarizeRecords(rows, limit, offset);
   }
 
   async compareRanges(
@@ -89,9 +94,91 @@ export class RecordsService {
     };
   }
 
+  async findActiveById(
+    userId: string,
+    recordId: string,
+  ): Promise<RecordWithCategory | null> {
+    return this.recordsRepository.findActiveById(userId, recordId);
+  }
+
+  async searchPaginated(
+    input: SearchRecordsInput,
+  ): Promise<PaginatedRecordsResult> {
+    return this.recordsRepository.searchActivePaginated({
+      ...input,
+      take: input.take ?? 10,
+    });
+  }
+
+  async updateForUser(input: UpdateRecordInput): Promise<UpdateRecordResult> {
+    const existing = await this.recordsRepository.findActiveById(
+      input.userId,
+      input.recordId,
+    );
+    if (!existing) {
+      return { ok: false, reason: 'not_found' };
+    }
+
+    const updateData: {
+      amount?: number;
+      description?: string;
+      categoryId?: string;
+      occurredAt?: Date;
+    } = {};
+
+    if (input.amount !== undefined) {
+      if (!Number.isFinite(input.amount) || input.amount <= 0) {
+        return { ok: false, reason: 'invalid_amount' };
+      }
+      updateData.amount = roundMoney(input.amount);
+    }
+
+    if (input.description !== undefined) {
+      const trimmed = input.description.trim();
+      if (!trimmed) {
+        return { ok: false, reason: 'invalid_description' };
+      }
+      updateData.description =
+        trimmed.length > MAX_DESCRIPTION_LENGTH
+          ? trimmed.slice(0, MAX_DESCRIPTION_LENGTH)
+          : trimmed;
+    }
+
+    if (input.categoryId !== undefined) {
+      updateData.categoryId = input.categoryId;
+    }
+
+    if (input.occurredAt !== undefined) {
+      updateData.occurredAt = input.occurredAt;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return { ok: false, reason: 'no_changes' };
+    }
+
+    const updated = await this.recordsRepository.updateRecord(
+      existing.id,
+      updateData,
+    );
+    return { ok: true, record: updated };
+  }
+
+  async softDeleteForUser(userId: string, recordId: string): Promise<boolean> {
+    const existing = await this.recordsRepository.findActiveById(
+      userId,
+      recordId,
+    );
+    if (!existing) {
+      return false;
+    }
+    await this.recordsRepository.softDeleteRecord(existing.id);
+    return true;
+  }
+
   private summarizeRecords(
     rows: RecordWithCategory[],
     recentLimit: number,
+    offset = 0,
   ): QueryRecordsSummary {
     let total = 0;
     const categoryMap = new Map<string, CategoryTotalItem>();
@@ -122,7 +209,7 @@ export class RecordsService {
       total: roundMoney(total),
       totalCount: rows.length,
       byCategory,
-      recentRecords: rows.slice(0, recentLimit),
+      recentRecords: rows.slice(offset, offset + recentLimit),
     };
   }
 

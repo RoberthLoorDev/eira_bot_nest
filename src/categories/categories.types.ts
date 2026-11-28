@@ -25,3 +25,22 @@ export interface GroupedCategories {
   ingreso: CategoryItem[];
   ahorro: CategoryItem[];
 }
+
+export interface UpdateCategoryInput {
+  userId: string;
+  categoryId: string;
+  name?: string;
+  type?: CategoryTypeValue;
+}
+
+export type UpdateCategoryResult =
+  | { ok: true; category: CategoryItem }
+  | {
+      ok: false;
+      reason:
+        | 'not_found'
+        | 'invalid_name'
+        | 'name_too_long'
+        | 'duplicate'
+        | 'no_changes';
+    };

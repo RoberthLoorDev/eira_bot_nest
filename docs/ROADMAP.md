@@ -19,7 +19,7 @@
 - [ ] **Categorías flexibles**: ✅ categorías por defecto (`gasto`, `ingreso`, `ahorro`), crear/listar por menú, texto o voz y elegir/crear por botones si falta al registrar; pendiente: evaluar `inversion` y editar/eliminar categorías.
 - [x] **Registros por texto natural**: crear movimientos con contexto completo en 1 llamada de IA (ej. *"saldo de $25 de mando PS5 en Navidad"*).
 - [x] **Consultas en lenguaje natural**: responder preguntas sobre gastos/ingresos por categoría o período (*hoy, ayer, últimos 10/15/30 días, mes pasado*, fechas exactas, días de la semana y comparaciones entre períodos en `records-queries`).
-- [ ] **Buscar y actualizar categorías y movimientos** *(próxima tarea)*: renombrar o cambiar tipo de categorías y buscar movimientos por texto/fecha para editar cualquier campo (monto, descripción, fecha, hora o mover a otra categoría); si hay ambigüedad o falta un dato, Eira pregunta para responder por texto/voz o muestra botones (ej. categorías disponibles al mover un movimiento).
+- [x] **Buscar y actualizar categorías y movimientos**: renombrar o cambiar tipo de categorías y buscar movimientos por texto/fecha, selector paginado de 10 en 10 o `#1..#15` desde consultas para editar monto, descripción, fecha, hora, categoría o eliminar (soft delete) con confirmación `Antes → Después` (`edit-records-categories`).
 
 ## 3. Inteligencia financiera, alertas y reportes
 - [ ] **Límites de presupuesto y categorías vigiladas**: `budgetLimit` opcional por categoría con alertas progresivas sin bloquear gastos (preventiva ~80% 🟡, límite cercano/excedido 🔴) + flag de *"adviérteme sobre esta categoría"*.

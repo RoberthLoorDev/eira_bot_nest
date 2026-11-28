@@ -14,6 +14,13 @@ interface MockRecordsRepository {
     Promise<RecordWithCategory[]>,
     [QueryRecordsRangeInput]
   >;
+  findActiveById: jest.Mock<
+    Promise<RecordWithCategory | null>,
+    [string, string]
+  >;
+  searchActivePaginated: jest.Mock;
+  updateRecord: jest.Mock;
+  softDeleteRecord: jest.Mock<Promise<void>, [string]>;
 }
 
 describe('RecordsService', () => {
@@ -27,6 +34,13 @@ describe('RecordsService', () => {
         Promise<RecordWithCategory[]>,
         [QueryRecordsRangeInput]
       >(),
+      findActiveById: jest.fn<
+        Promise<RecordWithCategory | null>,
+        [string, string]
+      >(),
+      searchActivePaginated: jest.fn(),
+      updateRecord: jest.fn(),
+      softDeleteRecord: jest.fn<Promise<void>, [string]>(),
     };
 
     const module: TestingModule = await Test.createTestingModule({

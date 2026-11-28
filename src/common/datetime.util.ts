@@ -110,6 +110,70 @@ export function getCurrentMonthLocalRange(
   };
 }
 
+export function getTodayLocalRange(
+  nowUtc: Date,
+  timezone: string,
+): LocalDateRange {
+  const today = getLocalDateString(nowUtc, timezone);
+  return { startDate: today, endDate: today };
+}
+
+export function getYesterdayLocalRange(
+  nowUtc: Date,
+  timezone: string,
+): LocalDateRange {
+  const today = getLocalDateString(nowUtc, timezone);
+  const yesterday = addCalendarDays(today, -1);
+  return { startDate: yesterday, endDate: yesterday };
+}
+
+export function parseTimeHHmm(rawTime: string): string | null {
+  const trimmed = rawTime
+    .trim()
+    .replace(/[.!?]+$/g, '')
+    .trim();
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) {
+    return null;
+  }
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    return null;
+  }
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+export function updateLocalDateKeepingTime(
+  existingUtc: Date,
+  newLocalDateStr: string,
+  timezone: string,
+): Date | null {
+  const trimmed = newLocalDateStr.trim();
+  if (!isIsoDateString(trimmed)) {
+    return null;
+  }
+  const safeTz = resolveTimezone(timezone);
+  const localTime = formatInTimeZone(existingUtc, safeTz, 'HH:mm:ss');
+  const updated = fromZonedTime(`${trimmed}T${localTime}`, safeTz);
+  return Number.isNaN(updated.getTime()) ? null : updated;
+}
+
+export function updateLocalTimeKeepingDate(
+  existingUtc: Date,
+  newLocalTimeStr: string,
+  timezone: string,
+): Date | null {
+  const normalized = parseTimeHHmm(newLocalTimeStr);
+  if (!normalized) {
+    return null;
+  }
+  const safeTz = resolveTimezone(timezone);
+  const localDate = formatInTimeZone(existingUtc, safeTz, 'yyyy-MM-dd');
+  const updated = fromZonedTime(`${localDate}T${normalized}:00`, safeTz);
+  return Number.isNaN(updated.getTime()) ? null : updated;
+}
+
 export function getPreviousMonthLocalRange(
   nowUtc: Date,
   timezone: string,

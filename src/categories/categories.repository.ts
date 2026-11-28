@@ -58,4 +58,15 @@ export class CategoriesRepository {
       select: CATEGORY_SELECT,
     });
   }
+
+  async updateCategory(
+    categoryId: string,
+    data: { name?: string; type?: CategoryItem['type'] },
+  ): Promise<CategoryItem> {
+    return this.prisma.category.update({
+      where: { id: categoryId },
+      data,
+      select: CATEGORY_SELECT,
+    });
+  }
 }
