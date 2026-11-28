@@ -28,6 +28,7 @@ export const extractedRecordSchema = z.object({
   description: z.string().trim().min(1).max(500).nullable().catch(null),
   categoryName: z.string().trim().min(1).max(100).nullable().catch(null),
   occurredAtDate: nullableIsoDate,
+  occurredAtTime: nullableTimeHHmm,
   startDate: nullableIsoDate,
   endDate: nullableIsoDate,
   compareStartDate: nullableIsoDate,

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { CategoryItem } from '../categories/categories.types';
 import {
+  formatUtcTimeForUser,
   getLocalDateString,
   getLocalWeekdayName,
   getRecentWeekdaysReference,
@@ -86,6 +87,7 @@ export class AiService {
 
   private buildSystemPrompt(input: ExtractRecordInput): string {
     const localToday = getLocalDateString(input.nowUtc, input.userTimezone);
+    const localTime = formatUtcTimeForUser(input.nowUtc, input.userTimezone);
     const localWeekday = getLocalWeekdayName(input.nowUtc, input.userTimezone);
     const recentWeekdays = getRecentWeekdaysReference(
       input.nowUtc,
@@ -108,17 +110,18 @@ export class AiService {
 
     return [
       'You extract personal finance intents and dates from Spanish text into strict JSON.',
-      `User local today: ${localWeekday} ${localToday} (timezone: ${input.userTimezone}).`,
+      `User local now: ${localWeekday} ${localToday} ${localTime} (timezone: ${input.userTimezone}).`,
       `Recent past weekdays: ${recentWeekdays}.`,
       intentRule,
       `User existing categories: ${categoryList}`,
-      'Return ONLY a JSON object with keys: intent, type, amount, description, categoryName, occurredAtDate, startDate, endDate, compareStartDate, compareEndDate, searchQuery, recordIndex, newName, newAmount, newDescription, newCategoryName, newDate, newTime.',
+      'Return ONLY a JSON object with keys: intent, type, amount, description, categoryName, occurredAtDate, occurredAtTime, startDate, endDate, compareStartDate, compareEndDate, searchQuery, recordIndex, newName, newAmount, newDescription, newCategoryName, newDate, newTime.',
       'Rules:',
       '- type: set "gasto" whenever user mentions gastos/gasté/compras, "ingreso" for ingresos/gané/sueldo, "ahorro" for ahorros/ahorré. For edit_category, put the NEW desired type here if mentioned. Use null otherwise.',
       '- amount: for create_record, positive decimal number in dollars (e.g. "25 centavos" -> 0.25, "50 ctvs" -> 0.5, "1,25" -> 1.25), otherwise null. Ignore street or date numbers.',
       '- description: for create_record, short clean summary, otherwise null.',
       '- categoryName: for create_record/query_records/compare_records/create_category/edit_category, the target category name (existing or requested). Otherwise null.',
-      '- occurredAtDate: for create_record, "YYYY-MM-DD" in user local date only if user mentions a date (e.g. "ayer"), otherwise null.',
+      '- occurredAtDate: for create_record, "YYYY-MM-DD" in user local date only if user mentions a date (e.g. "ayer", "28 de noviembre de 2026"), otherwise null.',
+      '- occurredAtTime: for create_record, "HH:mm" in 24h user local time ONLY if user mentions a specific or relative time (e.g. "1:21 de la tarde" -> "13:21", "8 am" -> "08:00", "hace 2 horas" -> subtract 2h from User local now), otherwise null.',
       '- Date resolution rule: weekdays without year (e.g. "el jueves" when today is Friday) ALWAYS refer to the most recent PAST occurrence, NEVER the future. Weeks run Monday to Sunday.',
       '- For query_records: set startDate and endDate ("YYYY-MM-DD", inclusive). Single day uses the same date for both. "este mes" = 1st of current month to today. "mes pasado" = full previous calendar month. "semana pasada" = previous Monday to Sunday. "hace dos semanas" = Monday to Sunday of two weeks ago.',
       '- For compare_records: set compareStartDate/compareEndDate as the OLDER/baseline period (e.g. mes pasado) and startDate/endDate as the NEWER/target period (e.g. este mes).',

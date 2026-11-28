@@ -875,6 +875,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       extraction.data.occurredAtDate,
       user.timezone,
       nowUtc,
+      extraction.data.occurredAtTime,
     );
 
     const draft: RecordDraftPendingData = {

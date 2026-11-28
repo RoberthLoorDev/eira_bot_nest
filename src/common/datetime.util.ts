@@ -222,25 +222,29 @@ export function getLocalDateRangeUtc(
   };
 }
 
-// Interprets YYYY-MM-DD in the user's timezone using the current local clock time
-// so backdated entries land on the intended local day in UTC.
+// Interprets local YYYY-MM-DD and optional HH:mm in the user's timezone so
+// backdated or time-specified entries land on the intended local instant in UTC.
 export function parseLocalDateToUtc(
   localDateStr: string | null,
   timezone: string,
   nowUtc: Date = new Date(),
+  localTimeStr?: string | null,
 ): Date {
-  if (!localDateStr) {
-    return nowUtc;
-  }
+  const hasValidDate = isIsoDateString(localDateStr);
+  const normalizedTime = localTimeStr ? parseTimeHHmm(localTimeStr) : null;
 
-  const trimmed = localDateStr.trim();
-  if (!isIsoDateString(trimmed)) {
+  if (!hasValidDate && !normalizedTime) {
     return nowUtc;
   }
 
   const safeTz = resolveTimezone(timezone);
-  const localTime = formatInTimeZone(nowUtc, safeTz, 'HH:mm:ss');
-  const parsed = fromZonedTime(`${trimmed}T${localTime}`, safeTz);
+  const targetDate = hasValidDate
+    ? localDateStr!.trim()
+    : formatInTimeZone(nowUtc, safeTz, 'yyyy-MM-dd');
+  const targetTime = normalizedTime
+    ? `${normalizedTime}:00`
+    : formatInTimeZone(nowUtc, safeTz, 'HH:mm:ss');
+  const parsed = fromZonedTime(`${targetDate}T${targetTime}`, safeTz);
 
   if (Number.isNaN(parsed.getTime())) {
     return nowUtc;

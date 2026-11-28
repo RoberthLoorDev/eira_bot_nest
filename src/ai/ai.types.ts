@@ -20,6 +20,7 @@ export interface ExtractedRecordPayload {
   description: string | null;
   categoryName: string | null;
   occurredAtDate: string | null;
+  occurredAtTime: string | null;
   startDate: string | null;
   endDate: string | null;
   compareStartDate: string | null;

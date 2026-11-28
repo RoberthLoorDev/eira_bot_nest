@@ -99,6 +99,33 @@ describe('datetime.util', () => {
     ).toBe(nowUtc);
   });
 
+  it('should apply local time when provided with or without a local date', () => {
+    // 2026-11-28 15:25 in America/Guayaquil (UTC-5) = 2026-11-28T20:25:00.000Z
+    const nowUtc = new Date('2026-11-28T20:25:00.000Z');
+
+    const withDateAndTime = parseLocalDateToUtc(
+      '2026-11-28',
+      'America/Guayaquil',
+      nowUtc,
+      '13:21',
+    );
+    expect(withDateAndTime.toISOString()).toBe('2026-11-28T18:21:00.000Z');
+    expect(formatUtcForUser(withDateAndTime, 'America/Guayaquil')).toBe(
+      '28/11/2026 13:21',
+    );
+
+    const withTimeOnly = parseLocalDateToUtc(
+      null,
+      'America/Guayaquil',
+      nowUtc,
+      '09:05',
+    );
+    expect(withTimeOnly.toISOString()).toBe('2026-11-28T14:05:00.000Z');
+    expect(formatUtcForUser(withTimeOnly, 'America/Guayaquil')).toBe(
+      '28/11/2026 09:05',
+    );
+  });
+
   it('should fall back to default timezone when timezone is invalid', () => {
     const utcDate = new Date('2026-11-19T02:30:00.000Z');
     expect(getLocalDateString(utcDate, 'Invalid/Zone')).toBe('2026-11-18');
