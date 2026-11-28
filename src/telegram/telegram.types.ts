@@ -52,6 +52,7 @@ export interface InlineButtonItem {
 }
 
 export interface InlineKeyboardReplyExtra {
+  parse_mode?: 'HTML';
   reply_markup: {
     inline_keyboard: InlineButtonItem[][];
   };
@@ -59,10 +60,14 @@ export interface InlineKeyboardReplyExtra {
 
 export const CALLBACK_DATA = {
   MENU_MAIN: 'menu:main',
+  NAV_TYPE_PREFIX: 'nav:type:',
+  NAV_ALL_PREFIX: 'nav:all:',
+  NAV_CAT_PREFIX: 'nav:cat:',
   CAT_LIST: 'cat:list',
   CAT_NEW: 'cat:new',
   CAT_TYPE_PREFIX: 'cat:type:',
   REC_NEW_PREFIX: 'rec:new:',
+  REC_NEW_CAT_PREFIX: 'rec:newc:',
   REC_TYPE_PREFIX: 'rec:type:',
   REC_CAT_PREFIX: 'rec:cat:',
   REC_CAT_CREATE: 'rec:cat_create',

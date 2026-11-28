@@ -16,6 +16,7 @@ import {
   PaginatedRecordsResult,
   RecordWithCategory,
 } from '../records/records.types';
+import { escapeHtml } from './telegram.format';
 import {
   CALLBACK_DATA,
   InlineButtonItem,
@@ -98,11 +99,12 @@ export function buildRecordPickerKeyboard(
 
   rows.push([btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)]);
 
-  return { reply_markup: { inline_keyboard: rows } };
+  return { parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } };
 }
 
 export function buildRecordEditMenuKeyboard(): InlineKeyboardReplyExtra {
   return {
+    parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [
         [
@@ -138,7 +140,7 @@ export function buildEditRecordCategoryPickerKeyboard(
     rows.push(pair);
   }
   rows.push([btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)]);
-  return { reply_markup: { inline_keyboard: rows } };
+  return { parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } };
 }
 
 export function buildCategoryPickerForEditKeyboard(
@@ -156,11 +158,12 @@ export function buildCategoryPickerForEditKeyboard(
     rows.push(pair);
   }
   rows.push([btn('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)]);
-  return { reply_markup: { inline_keyboard: rows } };
+  return { parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } };
 }
 
 export function buildCategoryEditMenuKeyboard(): InlineKeyboardReplyExtra {
   return {
+    parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [
         [
@@ -175,6 +178,7 @@ export function buildCategoryEditMenuKeyboard(): InlineKeyboardReplyExtra {
 
 export function buildCategoryNewTypeKeyboard(): InlineKeyboardReplyExtra {
   return {
+    parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [
         [
@@ -194,6 +198,7 @@ export function buildConfirmEditKeyboard(
   const confirmCb =
     target === 'record' ? EDIT_CALLBACK.CONFIRM_REC : EDIT_CALLBACK.CONFIRM_CAT;
   return {
+    parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [
         [
@@ -211,13 +216,13 @@ export function formatRecordDetailCard(
 ): string {
   const dateText = formatUtcForUser(record.occurredAt, timezone);
   return [
-    '✏️ Movimiento seleccionado:',
+    '✏️ <b>Movimiento seleccionado:</b>',
     '',
-    `• Tipo: ${TYPE_NAMES[record.categoryType]}`,
-    `• Monto: $${record.amountFormatted}`,
-    `• Descripción: ${record.description}`,
-    `• Categoría: ${record.categoryName}`,
-    `• Fecha: ${dateText}`,
+    `• <b>Tipo:</b> ${TYPE_NAMES[record.categoryType]}`,
+    `• <b>Monto:</b> <b>$${record.amountFormatted}</b>`,
+    `• <b>Descripción:</b> ${escapeHtml(record.description)}`,
+    `• <b>Categoría:</b> ${escapeHtml(record.categoryName)}`,
+    `• <b>Fecha:</b> ${dateText}`,
     '',
     'Elige qué campo editar o díctame/escríbeme el cambio:',
   ].join('\n');
@@ -231,12 +236,12 @@ export function formatRecordBeforeAfterCard(
   if (patch.deleteRecord) {
     const dateText = formatUtcForUser(existing.occurredAt, timezone);
     return [
-      '🗑️ ¿Confirmas eliminar este movimiento?',
+      '🗑️ <b>¿Confirmas eliminar este movimiento?</b>',
       '',
-      `• Monto: $${existing.amountFormatted}`,
-      `• Descripción: ${existing.description}`,
-      `• Categoría: ${existing.categoryName}`,
-      `• Fecha: ${dateText}`,
+      `• <b>Monto:</b> <b>$${existing.amountFormatted}</b>`,
+      `• <b>Descripción:</b> ${escapeHtml(existing.description)}`,
+      `• <b>Categoría:</b> ${escapeHtml(existing.categoryName)}`,
+      `• <b>Fecha:</b> ${dateText}`,
     ].join('\n');
   }
 
@@ -257,27 +262,27 @@ export function formatRecordBeforeAfterCard(
   const nextType = patch.categoryType ?? prevType;
   const typeLine =
     prevType !== nextType
-      ? `• Tipo: ${TYPE_NAMES[prevType]} → ${TYPE_NAMES[nextType]}`
-      : `• Tipo: ${TYPE_NAMES[prevType]}`;
+      ? `• <b>Tipo:</b> <s>${TYPE_NAMES[prevType]}</s> → <b>${TYPE_NAMES[nextType]}</b>`
+      : `• <b>Tipo:</b> ${TYPE_NAMES[prevType]}`;
 
   const amountLine = hasAmountChange
-    ? `• Monto: $${existing.amountFormatted} → $${patch.amount!.toFixed(2)}`
-    : `• Monto: $${existing.amountFormatted}`;
+    ? `• <b>Monto:</b> <s>$${existing.amountFormatted}</s> → <b>$${patch.amount!.toFixed(2)}</b>`
+    : `• <b>Monto:</b> <b>$${existing.amountFormatted}</b>`;
 
   const descLine = hasDescChange
-    ? `• Descripción: "${existing.description}" → "${patch.description!}"`
-    : `• Descripción: ${existing.description}`;
+    ? `• <b>Descripción:</b> <s>${escapeHtml(existing.description)}</s> → <b>${escapeHtml(patch.description!)}</b>`
+    : `• <b>Descripción:</b> ${escapeHtml(existing.description)}`;
 
   const catLine = hasCatChange
-    ? `• Categoría: ${existing.categoryName} → ${patch.categoryName!}`
-    : `• Categoría: ${existing.categoryName}`;
+    ? `• <b>Categoría:</b> <s>${escapeHtml(existing.categoryName)}</s> → <b>${escapeHtml(patch.categoryName!)}</b>`
+    : `• <b>Categoría:</b> ${escapeHtml(existing.categoryName)}`;
 
   const dateLine = hasDateChange
-    ? `• Fecha/Hora: ${prevDate} → ${nextDate}`
-    : `• Fecha/Hora: ${prevDate}`;
+    ? `• <b>Fecha/Hora:</b> <s>${prevDate}</s> → <b>${nextDate}</b>`
+    : `• <b>Fecha/Hora:</b> ${prevDate}`;
 
   return [
-    '📝 Confirma los cambios del movimiento (Antes → Después):',
+    '📝 <b>Confirma los cambios del movimiento</b> <i>(Antes → Después)</i>:',
     '',
     typeLine,
     amountLine,
@@ -297,15 +302,15 @@ export function formatCategoryBeforeAfterCard(
     patch.type !== undefined && patch.type !== existing.type;
 
   const nameLine = hasNameChange
-    ? `• Nombre: "${existing.name}" → "${patch.name!}"`
-    : `• Nombre: ${existing.name}`;
+    ? `• <b>Nombre:</b> <s>${escapeHtml(existing.name)}</s> → <b>${escapeHtml(patch.name!)}</b>`
+    : `• <b>Nombre:</b> ${escapeHtml(existing.name)}`;
 
   const typeLine = hasTypeChange
-    ? `• Tipo: ${TYPE_NAMES[existing.type]} → ${TYPE_NAMES[patch.type!]}`
-    : `• Tipo: ${TYPE_NAMES[existing.type]}`;
+    ? `• <b>Tipo:</b> <s>${TYPE_NAMES[existing.type]}</s> → <b>${TYPE_NAMES[patch.type!]}</b>`
+    : `• <b>Tipo:</b> ${TYPE_NAMES[existing.type]}`;
 
   return [
-    '🏷️ Confirma los cambios de la categoría (Antes → Después):',
+    '🏷️ <b>Confirma los cambios de la categoría</b> <i>(Antes → Después)</i>:',
     '',
     nameLine,
     typeLine,

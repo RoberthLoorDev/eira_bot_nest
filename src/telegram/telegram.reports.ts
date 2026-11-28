@@ -10,7 +10,7 @@ import {
   QueryRecordsSummary,
   RecordWithCategory,
 } from '../records/records.types';
-
+import { escapeHtml, formatNumberBadge } from './telegram.format';
 import {
   CALLBACK_DATA,
   InlineButtonItem,
@@ -102,28 +102,28 @@ export function buildQueryPaginationKeyboard(
     { text: '⬅️ Volver al menú', callback_data: CALLBACK_DATA.MENU_MAIN },
   ]);
 
-  return { reply_markup: { inline_keyboard: rows } };
+  return { parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } };
 }
 
 export function formatQueryReport(input: QueryReportInput): string {
-  const scope = formatScopeLabel(input.type, input.categoryName);
+  const scope = escapeHtml(formatScopeLabel(input.type, input.categoryName));
   const periodLabel = formatRangeLabel(input.range);
 
   if (input.summary.totalCount === 0) {
-    return `📊 ${scope} (${periodLabel})\n\nNo encontré movimientos registrados en ese período.`;
+    return `📊 <b>${scope}</b> <i>(${periodLabel})</i>\n\nNo encontré movimientos registrados en ese período.`;
   }
 
   const lines: string[] = [
-    `📊 ${scope} (${periodLabel})`,
-    `💵 Total: ${formatMoney(input.summary.total)} (${input.summary.totalCount} mov.)`,
+    `📊 <b>${scope}</b> <i>(${periodLabel})</i>`,
+    `💵 Total: <b>${formatMoney(input.summary.total)}</b> (${input.summary.totalCount} mov.)`,
   ];
 
   if (input.summary.byCategory.length > 0) {
-    lines.push('', '🏷️ Por categoría:');
+    lines.push('', '🏷️ <b>Por categoría:</b>');
     for (const cat of input.summary.byCategory) {
       const icon = cat.categoryEmoji ? `${cat.categoryEmoji} ` : '• ';
       lines.push(
-        `${icon}${cat.categoryName}: ${formatMoney(cat.total)} (${cat.count})`,
+        `${icon}${escapeHtml(cat.categoryName)}: <b>${formatMoney(cat.total)}</b> (${cat.count})`,
       );
     }
   }
@@ -134,14 +134,16 @@ export function formatQueryReport(input: QueryReportInput): string {
   );
 
   const offset = input.offset ?? 0;
-  lines.push('', '🧾 Movimientos (más recientes primero):');
+  lines.push('', '🧾 <b>Movimientos (más recientes primero):</b>');
   let index = 1;
   for (const [dayKey, dayRecords] of grouped.entries()) {
-    lines.push(`📅 ${formatLocalDateLabel(dayKey)}`);
+    lines.push(`📅 <b>${formatLocalDateLabel(dayKey)}</b>`);
     for (const rec of dayRecords) {
+      const badge = formatNumberBadge(index);
       const time = formatUtcTimeForUser(rec.occurredAt, input.timezone);
       lines.push(
-        `  #${index} · ${time} · ${formatMoney(rec.amount)} · ${rec.description} (${rec.categoryName})`,
+        `${badge} <b>${formatMoney(rec.amount)}</b> · ${escapeHtml(rec.description)}`,
+        `     <i>${escapeHtml(rec.categoryName)} · ${time}</i>`,
       );
       index += 1;
     }
@@ -152,7 +154,7 @@ export function formatQueryReport(input: QueryReportInput): string {
     const endNum = offset + input.summary.recentRecords.length;
     lines.push(
       '',
-      `(Mostrando ${startNum}-${endNum} de ${input.summary.totalCount} movimientos · Puedes decir "edita el #1")`,
+      `<i>Mostrando ${startNum}-${endNum} de ${input.summary.totalCount} movimientos · Puedes decir "edita el 1"</i>`,
     );
   }
 
@@ -168,7 +170,7 @@ export interface ComparisonReportInput {
 }
 
 export function formatComparisonReport(input: ComparisonReportInput): string {
-  const scope = formatScopeLabel(input.type, input.categoryName);
+  const scope = escapeHtml(formatScopeLabel(input.type, input.categoryName));
   const prevLabel = formatRangeLabel(input.previousRange);
   const currLabel = formatRangeLabel(input.currentRange);
   const { previous, current, diffAmount, diffPercent, topCategoryChanges } =
@@ -185,21 +187,21 @@ export function formatComparisonReport(input: ComparisonReportInput): string {
         : '';
 
   const lines: string[] = [
-    `⚖️ Comparación · ${scope}`,
+    `⚖️ <b>Comparación · ${scope}</b>`,
     '',
-    `• Período anterior (${prevLabel}): ${formatMoney(previous.total)} (${previous.totalCount} mov.)`,
-    `• Período actual (${currLabel}): ${formatMoney(current.total)} (${current.totalCount} mov.)`,
-    `${trendIcon} Diferencia: ${sign}${formatMoney(absDiff)}${percentText}`,
+    `• <b>Período anterior</b> <i>(${prevLabel})</i>: <b>${formatMoney(previous.total)}</b> (${previous.totalCount} mov.)`,
+    `• <b>Período actual</b> <i>(${currLabel})</i>: <b>${formatMoney(current.total)}</b> (${current.totalCount} mov.)`,
+    `${trendIcon} <b>Diferencia:</b> <b>${sign}${formatMoney(absDiff)}</b>${percentText}`,
   ];
 
   if (topCategoryChanges.length > 0 && !input.categoryName) {
-    lines.push('', '🏷️ Principales cambios por categoría:');
+    lines.push('', '🏷️ <b>Principales cambios por categoría:</b>');
     for (const item of topCategoryChanges) {
       const icon = item.categoryEmoji ? `${item.categoryEmoji} ` : '• ';
       const catSign =
         item.diffAmount > 0 ? '+' : item.diffAmount < 0 ? '-' : '';
       lines.push(
-        `${icon}${item.categoryName}: ${formatMoney(item.previousTotal)} → ${formatMoney(item.currentTotal)} (${catSign}${formatMoney(Math.abs(item.diffAmount))})`,
+        `${icon}${escapeHtml(item.categoryName)}: ${formatMoney(item.previousTotal)} → <b>${formatMoney(item.currentTotal)}</b> (${catSign}${formatMoney(Math.abs(item.diffAmount))})`,
       );
     }
   }

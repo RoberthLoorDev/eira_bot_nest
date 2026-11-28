@@ -6,8 +6,10 @@ import { RecordsService } from '../records/records.service';
 import { TelegramEditHandler } from './telegram.edit.handler';
 import { TelegramMiddleware } from './telegram.middleware';
 import {
+  buildCategoryViewKeyboard,
   buildMainMenuKeyboard,
   buildRecordConfirmKeyboard,
+  buildTypeHubKeyboard,
   formatGroupedCategories,
 } from './telegram.menu';
 import { TelegramService } from './telegram.service';
@@ -75,9 +77,19 @@ describe('TelegramService', () => {
   });
 
   it('should keep all inline callback_data values within 64 bytes', () => {
+    const sampleCategory = {
+      id: '123e4567-e89b-12d3-a456-426614174000',
+      userId: 'u1',
+      name: 'Gastos hormiga',
+      type: 'gasto' as const,
+      emoji: null,
+      isDefault: false,
+    };
     const keyboards = [
       buildMainMenuKeyboard().reply_markup,
       buildRecordConfirmKeyboard().reply_markup,
+      buildTypeHubKeyboard('gasto', [sampleCategory], 0).reply_markup,
+      buildCategoryViewKeyboard(sampleCategory, 0, 10, 25, 10).reply_markup,
     ];
 
     for (const markup of keyboards) {
@@ -107,7 +119,7 @@ describe('TelegramService', () => {
       ahorro: [],
     });
 
-    expect(text).toContain('Gastos generales (por defecto)');
+    expect(text).toContain('Gastos generales <i>(por defecto)</i>');
     expect(text).toContain('Sin categorías todavía');
   });
 });

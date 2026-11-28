@@ -3,8 +3,16 @@ import {
   CategoryTypeValue,
   GroupedCategories,
 } from '../categories/categories.types';
-import { formatUtcForUser } from '../common/datetime.util';
+import {
+  formatLocalDateLabel,
+  formatUtcForUser,
+  formatUtcTimeForUser,
+  getLocalDateString,
+  LocalDateRange,
+} from '../common/datetime.util';
 import { RecordDraftPendingData } from '../conversation/conversation.types';
+import { QueryRecordsSummary } from '../records/records.types';
+import { escapeHtml, formatNumberBadge } from './telegram.format';
 import {
   CALLBACK_DATA,
   InlineButtonItem,
@@ -23,77 +31,290 @@ const SINGLE_TYPE_LABELS: Record<CategoryTypeValue, string> = {
   ahorro: '🐷 Ahorro',
 };
 
+const TYPE_ICONS: Record<CategoryTypeValue, string> = {
+  gasto: '💸',
+  ingreso: '💰',
+  ahorro: '🐷',
+};
+
+const CATEGORIES_PAGE_SIZE = 8;
+
 function callbackButton(text: string, callbackData: string): InlineButtonItem {
   return { text, callback_data: callbackData };
 }
 
+function truncateLabel(text: string, maxLen: number): string {
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
+}
+
+function htmlKeyboard(rows: InlineButtonItem[][]): InlineKeyboardReplyExtra {
+  return {
+    parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: rows },
+  };
+}
+
 export function buildMainMenuText(userName: string): string {
-  return `¡Hola, ${userName}! 👋\n\n¿Qué deseas hacer hoy?`;
+  return `¡Hola, <b>${escapeHtml(userName)}</b>! 👋\n\n¿Qué deseas hacer hoy?`;
 }
 
 export function buildMainMenuKeyboard(): InlineKeyboardReplyExtra {
-  return {
-    reply_markup: {
-      inline_keyboard: [
-        [
-          callbackButton(
-            '💸 Registrar gasto',
-            `${CALLBACK_DATA.REC_NEW_PREFIX}gasto`,
-          ),
-          callbackButton(
-            '💰 Registrar ingreso',
-            `${CALLBACK_DATA.REC_NEW_PREFIX}ingreso`,
-          ),
-        ],
-        [
-          callbackButton(
-            '🐷 Registrar ahorro',
-            `${CALLBACK_DATA.REC_NEW_PREFIX}ahorro`,
-          ),
-        ],
-        [
-          callbackButton('📂 Mis categorías', CALLBACK_DATA.CAT_LIST),
-          callbackButton('➕ Nueva categoría', CALLBACK_DATA.CAT_NEW),
-        ],
-      ],
-    },
-  };
+  return htmlKeyboard([
+    [
+      callbackButton('💸 Gastos', `${CALLBACK_DATA.NAV_TYPE_PREFIX}gasto:0`),
+      callbackButton(
+        '💰 Ingresos',
+        `${CALLBACK_DATA.NAV_TYPE_PREFIX}ingreso:0`,
+      ),
+      callbackButton('🐷 Ahorros', `${CALLBACK_DATA.NAV_TYPE_PREFIX}ahorro:0`),
+    ],
+    [
+      callbackButton('✏️ Editar movimiento', 'ed:pg:all:0'),
+      callbackButton('➕ Nueva categoría', CALLBACK_DATA.CAT_NEW),
+    ],
+    [callbackButton('📂 Mis categorías', CALLBACK_DATA.CAT_LIST)],
+  ]);
+}
+
+export function formatTypeHubText(
+  type: CategoryTypeValue,
+  summary: QueryRecordsSummary,
+  range: LocalDateRange,
+): string {
+  const period = `${formatLocalDateLabel(range.startDate)} al ${formatLocalDateLabel(range.endDate)}`;
+  return [
+    `<b>${TYPE_LABELS[type]}</b> · <i>Mes actual (${period})</i>`,
+    `💵 Total: <b>$${summary.total.toFixed(2)}</b> (${summary.totalCount} mov.)`,
+    '',
+    'Toca una categoría para ver sus movimientos o agregar uno nuevo:',
+  ].join('\n');
+}
+
+export function buildTypeHubKeyboard(
+  type: CategoryTypeValue,
+  categories: CategoryItem[],
+  offset: number,
+): InlineKeyboardReplyExtra {
+  const safeOffset = Math.max(0, offset);
+  const pageItems = categories.slice(
+    safeOffset,
+    safeOffset + CATEGORIES_PAGE_SIZE,
+  );
+  const rows: InlineButtonItem[][] = [];
+
+  for (let i = 0; i < pageItems.length; i += 2) {
+    const pair = pageItems.slice(i, i + 2).map((cat) => {
+      const icon = cat.emoji ? `${cat.emoji} ` : `${TYPE_ICONS[cat.type]} `;
+      const label = truncateLabel(`${icon}${cat.name}`, 24);
+      return callbackButton(
+        label,
+        `${CALLBACK_DATA.NAV_CAT_PREFIX}${cat.id}:0`,
+      );
+    });
+    rows.push(pair);
+  }
+
+  const navRow: InlineButtonItem[] = [];
+  if (safeOffset > 0) {
+    const prev = Math.max(0, safeOffset - CATEGORIES_PAGE_SIZE);
+    navRow.push(
+      callbackButton(
+        '⬅️ Ant',
+        `${CALLBACK_DATA.NAV_TYPE_PREFIX}${type}:${prev}`,
+      ),
+    );
+  }
+  if (safeOffset + pageItems.length < categories.length) {
+    const next = safeOffset + CATEGORIES_PAGE_SIZE;
+    navRow.push(
+      callbackButton(
+        'Sig ➡️',
+        `${CALLBACK_DATA.NAV_TYPE_PREFIX}${type}:${next}`,
+      ),
+    );
+  }
+  if (navRow.length > 0) {
+    rows.push(navRow);
+  }
+
+  rows.push([
+    callbackButton(`📋 Ver todos`, `${CALLBACK_DATA.NAV_ALL_PREFIX}${type}:0`),
+    callbackButton(
+      `➕ Nuevo ${type}`,
+      `${CALLBACK_DATA.REC_NEW_PREFIX}${type}`,
+    ),
+  ]);
+  rows.push([callbackButton('⬅️ Menú principal', CALLBACK_DATA.MENU_MAIN)]);
+
+  return htmlKeyboard(rows);
+}
+
+export function formatCategoryViewText(
+  category: CategoryItem,
+  summary: QueryRecordsSummary,
+  range: LocalDateRange,
+  timezone: string,
+  offset: number,
+): string {
+  const icon = category.emoji
+    ? `${category.emoji} `
+    : `${TYPE_ICONS[category.type]} `;
+  const period = `${formatLocalDateLabel(range.startDate)} al ${formatLocalDateLabel(range.endDate)}`;
+  const lines: string[] = [
+    `${icon}<b>${escapeHtml(category.name)}</b> <i>(${category.type})</i>`,
+    `📅 <i>Mes actual (${period})</i>`,
+    `💵 Total: <b>$${summary.total.toFixed(2)}</b> (${summary.totalCount} mov.)`,
+  ];
+
+  if (summary.totalCount === 0) {
+    lines.push(
+      '',
+      'No tienes movimientos registrados este mes en esta categoría.',
+    );
+    return lines.join('\n');
+  }
+
+  lines.push('', '🧾 <b>Movimientos (más recientes primero):</b>');
+  summary.recentRecords.forEach((rec, idx) => {
+    const badge = formatNumberBadge(idx + 1);
+    const dayStr = formatLocalDateLabel(
+      getLocalDateString(rec.occurredAt, timezone),
+    ).slice(0, 5);
+    const timeStr = formatUtcTimeForUser(rec.occurredAt, timezone);
+    lines.push(
+      `${badge} <b>$${rec.amountFormatted}</b> · ${escapeHtml(rec.description)}`,
+      `     <i>${dayStr} · ${timeStr}</i>`,
+    );
+  });
+
+  if (summary.totalCount > summary.recentRecords.length) {
+    const startNum = offset + 1;
+    const endNum = offset + summary.recentRecords.length;
+    lines.push(
+      '',
+      `<i>Mostrando ${startNum}-${endNum} de ${summary.totalCount} · Puedes decir "edita el 1"</i>`,
+    );
+  }
+
+  return lines.join('\n');
+}
+
+export function buildCategoryViewKeyboard(
+  category: CategoryItem,
+  offset: number,
+  shownCount: number,
+  totalCount: number,
+  pageSize: number,
+): InlineKeyboardReplyExtra {
+  const rows: InlineButtonItem[][] = [];
+
+  const navRow: InlineButtonItem[] = [];
+  if (offset > 0) {
+    const prev = Math.max(0, offset - pageSize);
+    navRow.push(
+      callbackButton(
+        '⬅️ Ant',
+        `${CALLBACK_DATA.NAV_CAT_PREFIX}${category.id}:${prev}`,
+      ),
+    );
+  }
+  if (offset + shownCount < totalCount) {
+    const next = offset + pageSize;
+    navRow.push(
+      callbackButton(
+        'Sig ➡️',
+        `${CALLBACK_DATA.NAV_CAT_PREFIX}${category.id}:${next}`,
+      ),
+    );
+  }
+  if (navRow.length > 0) {
+    rows.push(navRow);
+  }
+
+  const shortCat = truncateLabel(category.name, 20);
+  rows.push([
+    callbackButton(
+      `➕ Agregar a "${shortCat}"`,
+      `${CALLBACK_DATA.REC_NEW_CAT_PREFIX}${category.id}`,
+    ),
+  ]);
+  rows.push([
+    callbackButton('✏️ Editar categoría', `ed:c:${category.id}`),
+    callbackButton(
+      `⬅️ ${TYPE_LABELS[category.type]}`,
+      `${CALLBACK_DATA.NAV_TYPE_PREFIX}${category.type}:0`,
+    ),
+  ]);
+
+  return htmlKeyboard(rows);
+}
+
+export function buildTypeAllRecordsKeyboard(
+  type: CategoryTypeValue,
+  offset: number,
+  shownCount: number,
+  totalCount: number,
+  pageSize: number,
+): InlineKeyboardReplyExtra {
+  const rows: InlineButtonItem[][] = [];
+
+  const navRow: InlineButtonItem[] = [];
+  if (offset > 0) {
+    const prev = Math.max(0, offset - pageSize);
+    navRow.push(
+      callbackButton(
+        '⬅️ Ant',
+        `${CALLBACK_DATA.NAV_ALL_PREFIX}${type}:${prev}`,
+      ),
+    );
+  }
+  if (offset + shownCount < totalCount) {
+    const next = offset + pageSize;
+    navRow.push(
+      callbackButton(
+        'Sig ➡️',
+        `${CALLBACK_DATA.NAV_ALL_PREFIX}${type}:${next}`,
+      ),
+    );
+  }
+  if (navRow.length > 0) {
+    rows.push(navRow);
+  }
+
+  rows.push([
+    callbackButton(
+      `➕ Nuevo ${type}`,
+      `${CALLBACK_DATA.REC_NEW_PREFIX}${type}`,
+    ),
+    callbackButton(
+      `⬅️ ${TYPE_LABELS[type]}`,
+      `${CALLBACK_DATA.NAV_TYPE_PREFIX}${type}:0`,
+    ),
+  ]);
+
+  return htmlKeyboard(rows);
 }
 
 export function buildCategoryTypeKeyboard(): InlineKeyboardReplyExtra {
-  return {
-    reply_markup: {
-      inline_keyboard: [
-        [
-          callbackButton('💸 Gasto', `${CALLBACK_DATA.CAT_TYPE_PREFIX}gasto`),
-          callbackButton(
-            '💰 Ingreso',
-            `${CALLBACK_DATA.CAT_TYPE_PREFIX}ingreso`,
-          ),
-          callbackButton('🐷 Ahorro', `${CALLBACK_DATA.CAT_TYPE_PREFIX}ahorro`),
-        ],
-        [callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
-      ],
-    },
-  };
+  return htmlKeyboard([
+    [
+      callbackButton('💸 Gasto', `${CALLBACK_DATA.CAT_TYPE_PREFIX}gasto`),
+      callbackButton('💰 Ingreso', `${CALLBACK_DATA.CAT_TYPE_PREFIX}ingreso`),
+      callbackButton('🐷 Ahorro', `${CALLBACK_DATA.CAT_TYPE_PREFIX}ahorro`),
+    ],
+    [callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
+  ]);
 }
 
 export function buildRecordTypeKeyboard(): InlineKeyboardReplyExtra {
-  return {
-    reply_markup: {
-      inline_keyboard: [
-        [
-          callbackButton('💸 Gasto', `${CALLBACK_DATA.REC_TYPE_PREFIX}gasto`),
-          callbackButton(
-            '💰 Ingreso',
-            `${CALLBACK_DATA.REC_TYPE_PREFIX}ingreso`,
-          ),
-          callbackButton('🐷 Ahorro', `${CALLBACK_DATA.REC_TYPE_PREFIX}ahorro`),
-        ],
-        [callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
-      ],
-    },
-  };
+  return htmlKeyboard([
+    [
+      callbackButton('💸 Gasto', `${CALLBACK_DATA.REC_TYPE_PREFIX}gasto`),
+      callbackButton('💰 Ingreso', `${CALLBACK_DATA.REC_TYPE_PREFIX}ingreso`),
+      callbackButton('🐷 Ahorro', `${CALLBACK_DATA.REC_TYPE_PREFIX}ahorro`),
+    ],
+    [callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
+  ]);
 }
 
 export function buildRecordCategoryPickerKeyboard(
@@ -111,10 +332,7 @@ export function buildRecordCategoryPickerKeyboard(
   }
 
   if (suggestedName) {
-    const shortName =
-      suggestedName.length > 24
-        ? `${suggestedName.slice(0, 21)}...`
-        : suggestedName;
+    const shortName = truncateLabel(suggestedName, 24);
     rows.push([
       callbackButton(`➕ Crear "${shortName}"`, CALLBACK_DATA.REC_CAT_CREATE),
     ]);
@@ -122,44 +340,32 @@ export function buildRecordCategoryPickerKeyboard(
 
   rows.push([callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)]);
 
-  return { reply_markup: { inline_keyboard: rows } };
+  return htmlKeyboard(rows);
 }
 
 export function buildRecordConfirmKeyboard(): InlineKeyboardReplyExtra {
-  return {
-    reply_markup: {
-      inline_keyboard: [
-        [
-          callbackButton('✅ Guardar', CALLBACK_DATA.REC_CONFIRM),
-          callbackButton('🏷️ Cambiar categoría', CALLBACK_DATA.REC_CHANGE_CAT),
-        ],
-        [callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
-      ],
-    },
-  };
+  return htmlKeyboard([
+    [
+      callbackButton('✅ Guardar', CALLBACK_DATA.REC_CONFIRM),
+      callbackButton('🏷️ Cambiar categoría', CALLBACK_DATA.REC_CHANGE_CAT),
+    ],
+    [callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
+  ]);
 }
 
 export function buildCancelKeyboard(): InlineKeyboardReplyExtra {
-  return {
-    reply_markup: {
-      inline_keyboard: [
-        [callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
-      ],
-    },
-  };
+  return htmlKeyboard([
+    [callbackButton('❌ Cancelar', CALLBACK_DATA.FLOW_CANCEL)],
+  ]);
 }
 
 export function buildCategoriesListKeyboard(): InlineKeyboardReplyExtra {
-  return {
-    reply_markup: {
-      inline_keyboard: [
-        [
-          callbackButton('➕ Nueva categoría', CALLBACK_DATA.CAT_NEW),
-          callbackButton('⬅️ Volver al menú', CALLBACK_DATA.MENU_MAIN),
-        ],
-      ],
-    },
-  };
+  return htmlKeyboard([
+    [
+      callbackButton('➕ Nueva categoría', CALLBACK_DATA.CAT_NEW),
+      callbackButton('⬅️ Volver al menú', CALLBACK_DATA.MENU_MAIN),
+    ],
+  ]);
 }
 
 export function formatRecordDraftCard(
@@ -169,21 +375,21 @@ export function formatRecordDraftCard(
   const typeLabel = draft.type ? SINGLE_TYPE_LABELS[draft.type] : 'Movimiento';
   const amountText =
     draft.amount !== undefined ? `$${draft.amount.toFixed(2)}` : 'Sin monto';
-  const description = draft.description ?? 'Sin descripción';
-  const category = draft.categoryName ?? 'Sin categoría';
+  const description = escapeHtml(draft.description ?? 'Sin descripción');
+  const category = escapeHtml(draft.categoryName ?? 'Sin categoría');
   const occurredAt = draft.occurredAtIso
     ? new Date(draft.occurredAtIso)
     : new Date();
   const dateText = formatUtcForUser(occurredAt, timezone);
 
   return [
-    '📝 Revisa tu movimiento:',
+    '📝 <b>Revisa tu movimiento:</b>',
     '',
-    `• Tipo: ${typeLabel}`,
-    `• Monto: ${amountText}`,
-    `• Descripción: ${description}`,
-    `• Categoría: ${category}`,
-    `• Fecha: ${dateText}`,
+    `• <b>Tipo:</b> ${typeLabel}`,
+    `• <b>Monto:</b> <b>${amountText}</b>`,
+    `• <b>Descripción:</b> ${description}`,
+    `• <b>Categoría:</b> ${category}`,
+    `• <b>Fecha:</b> ${dateText}`,
   ].join('\n');
 }
 
@@ -195,24 +401,24 @@ export function formatSavedRecordSummary(
   timezone: string,
 ): string {
   const typeLabel = draft.type ? SINGLE_TYPE_LABELS[draft.type] : 'Movimiento';
-  const category = draft.categoryName ?? 'Sin categoría';
+  const category = escapeHtml(draft.categoryName ?? 'Sin categoría');
   const dateText = formatUtcForUser(occurredAt, timezone);
 
   return [
-    '✅ ¡Listo! Registré tu movimiento:',
+    '✅ <b>¡Listo! Registré tu movimiento:</b>',
     '',
-    `• Tipo: ${typeLabel}`,
-    `• Monto: $${savedAmount}`,
-    `• Descripción: ${savedDescription}`,
-    `• Categoría: ${category}`,
-    `• Fecha: ${dateText}`,
+    `• <b>Tipo:</b> ${typeLabel}`,
+    `• <b>Monto:</b> <b>$${savedAmount}</b>`,
+    `• <b>Descripción:</b> ${escapeHtml(savedDescription)}`,
+    `• <b>Categoría:</b> ${category}`,
+    `• <b>Fecha:</b> ${dateText}`,
   ].join('\n');
 }
 
 function formatCategoryLine(category: CategoryItem): string {
   const prefix = category.emoji ? `${category.emoji} ` : '• ';
-  const defaultTag = category.isDefault ? ' (por defecto)' : '';
-  return `${prefix}${category.name}${defaultTag}`;
+  const defaultTag = category.isDefault ? ' <i>(por defecto)</i>' : '';
+  return `${prefix}${escapeHtml(category.name)}${defaultTag}`;
 }
 
 export function formatGroupedCategories(grouped: GroupedCategories): string {
@@ -224,9 +430,9 @@ export function formatGroupedCategories(grouped: GroupedCategories): string {
     const lines =
       items.length > 0
         ? items.map(formatCategoryLine).join('\n')
-        : '• Sin categorías todavía';
-    sections.push(`${TYPE_LABELS[type]}\n${lines}`);
+        : '• <i>Sin categorías todavía</i>';
+    sections.push(`<b>${TYPE_LABELS[type]}</b>\n${lines}`);
   }
 
-  return `📂 Tus categorías activas:\n\n${sections.join('\n\n')}`;
+  return `📂 <b>Tus categorías activas:</b>\n\n${sections.join('\n\n')}`;
 }
